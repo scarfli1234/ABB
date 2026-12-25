@@ -96,8 +96,30 @@ def _check_html():
     return out
 
 
+def _compile_one(fp):
+    """单文件编译：先子进程 py_compile（失败重试一次），仍失败再用同进程 compile() 复核。
+    返回 (bad, detail)。bad=True 只在「子进程两次都失败 且 同进程 compile 也抛异常」时给出——
+    避免瞬时环境异常（并发写/解释器抖动）造成整批误判。"""
+    err = ""
+    for _ in range(2):
+        try:
+            r = subprocess.run([sys.executable, "-m", "py_compile", fp], capture_output=True, text=True, timeout=30)
+            if r.returncode == 0:
+                return False, ""
+            err = (r.stderr or "").strip().splitlines()[-1][:140] if (r.stderr or "").strip() else "未知"
+        except Exception as e:  # noqa: BLE001
+            err = f"子进程异常 {e}"
+    # 同进程复核：能 compile 通过就不算坏（只报告，不回退）
+    try:
+        with open(fp, "r", encoding="utf-8", errors="replace") as f:
+            compile(f.read(), fp, "exec")
+        return False, err
+    except Exception as e:  # noqa: BLE001
+        return True, f"{err} / {e}"
+
+
 def _check_compile():
-    """语法编译：aoa/ 下所有 py 文件。子进程 py_compile 失败时，用同进程 compile() 复核，避免偶发子进程异常误报。"""
+    """语法编译：aoa/ 下所有 py 文件。子进程 py_compile 失败时重试 + 同进程 compile() 复核，避免偶发误报。"""
     out = {"ok": True, "issues": [], "bad": []}
     aoa_dir = os.path.join(ROOT, "aoa")
     for fn in sorted(os.listdir(aoa_dir)):
@@ -105,16 +127,11 @@ def _check_compile():
             continue
         fp = os.path.join(aoa_dir, fn)
         try:
-            r = subprocess.run([sys.executable, "-m", "py_compile", fp], capture_output=True, text=True, timeout=30)
-            if r.returncode != 0:
-                # 复核：同进程 compile()，只有真的编译不过才算坏
-                try:
-                    with open(fp, "r", encoding="utf-8", errors="replace") as f:
-                        compile(f.read(), fp, "exec")
-                except Exception:  # noqa: BLE001
-                    out["ok"] = False
-                    out["bad"].append(fn)
-                    out["issues"].append(f"语法/编译失败：aoa/{fn} — {(r.stderr or '').strip().splitlines()[-1][:140] if (r.stderr or '').strip() else '未知'}")
+            bad, detail = _compile_one(fp)
+            if bad:
+                out["ok"] = False
+                out["bad"].append(fn)
+                out["issues"].append(f"语法/编译失败：aoa/{fn} — {detail}")
         except Exception as e:  # noqa: BLE001
             out["ok"] = False
             out["issues"].append(f"编译检查异常：{fn} {e}")
@@ -266,7 +283,18 @@ def repair(result=None):
     still = list(await_result.get("issues") or [])
 
     # 1) 语法坏的文件 → 回退到最近快照
-    for fn in (await_result.get("items", {}).get("compile", {}) or {}).get("bad", []) or []:
+    #    ⚠️ 防误判：若"坏文件"数量异常多（超过一半），说明是环境问题（解释器抖动/并发写），
+    #    不是真的都坏了——此时拒绝回退，只记一条警告，避免把一批正常代码全退成旧版。
+    bad_list = (await_result.get("items", {}).get("compile", {}) or {}).get("bad", []) or []
+    try:
+        _total_py = len([x for x in os.listdir(os.path.join(ROOT, "aoa")) if x.endswith(".py")])
+    except Exception:  # noqa: BLE001
+        _total_py = 0
+    if bad_list and _total_py and len(bad_list) > _total_py // 2:
+        actions.append({"action": "skip_revert", "reason": "bad 文件占多数，疑似整批误判（环境异常），拒绝回退",
+                        "count": len(bad_list), "total": _total_py})
+        bad_list = []
+    for fn in bad_list:
         target = os.path.join(ROOT, "aoa", fn)
         sid = _restore_from_snapshot(target, rel=f"aoa/{fn}")
         actions.append({"action": "revert_code", "file": f"aoa/{fn}", "snapshot": sid,
