@@ -214,5 +214,9 @@
   "peers": {},
   "_note": "联邦（联网和其他机器的 ABB 互通）：默认关。enabled=true 才启用；token=入站口令（对方带 token 才能问本机）；my_url=本机对外地址（邀请码里给别人的地址，不填=server.host:port）；peers=白名单 {名字:{url,token}}；配对流程：一方 fed.invite 生成邀请码→另一方 fed.accept 填入→互相可问。",
   "my_url": ""
+ },
+ "updates": {
+  "url": "https://raw.githubusercontent.com/scarfli1234/ABB/main/updates.md",
+  "_note": "更新源（updates.md 的地址）：ABB 会去读「仓库里加了什么新能力」，发现新条目就问用户要不要；不是代码更新，不覆盖文件"
  }
 }

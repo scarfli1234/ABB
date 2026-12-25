@@ -15,7 +15,7 @@ _LOADED = False
 SCOPE_RANK = {"self": 0, "dept": 1, "all": 2}
 HANDS = ("status", "logs", "procs", "netdiag", "netwatch", "alerts", "approvals", "ssh_exec",
          "pages", "files", "host", "selfmem", "signals_ctl", "selfaudit",
-         "websearch", "tools", "grouppage", "limits", "mcp", "pc", "pref", "remind", "deliver", "federation", "skills", "habit")
+         "websearch", "tools", "grouppage", "limits", "mcp", "pc", "pref", "remind", "deliver", "federation", "skills", "habit", "updates")
 
 
 def _norm(s):

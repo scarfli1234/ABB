@@ -866,6 +866,10 @@ body.display-mode .subbar{justify-content:flex-end;}
         <button class="btn-primary" id="setSave" style="height:36px;padding:0 18px;">保存</button>
       </span>
     </div>
+    <div style="margin-top:14px;border-top:1px solid #e5e7eb;padding-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <button class="ghost" id="updCheck">检查更新</button>
+      <span id="updMsg" style="font-size:12.5px;color:#6b7280;">去仓库看有没有新能力（不覆盖你的东西）</span>
+    </div>
   </div>
 </div>
 <div id="verModal" class="hidden" style="position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.42);display:flex;align-items:center;justify-content:center;padding:16px;">
@@ -1760,6 +1764,16 @@ $('#fsExit').addEventListener('click', async ()=>{
     .then(function(a){ var ok=a[0], j=a[1];
       msg.textContent = j.ok ? ('✓ 连接成功 ' + (j.ms||0) + 'ms ' + String(j.reply||'').slice(0,24)) : ('✗ ' + (j.message||'失败'));
     }).catch(function(err){ msg.textContent='✗ ' + err.message; });
+  });
+  document.addEventListener('click', function(e){
+    if(!(e.target && e.target.id === 'updCheck')) return;
+    var m=$('#updMsg'); if(m) m.textContent='检查中…';
+    api('/api/updates').then(function(j){
+      var n=(j.new||[]).length;
+      if(!j.ok){ if(m) m.textContent='检查失败：'+(j.message||''); return; }
+      if(!n){ if(m) m.textContent='没有新能力（看过了）。'; return; }
+      if(m){ m.style.color='#237a4b'; m.innerHTML='发现 '+n+' 条新能力：'+esc((j.new||[]).map(function(x){return x.text;}).join('；')).slice(0,200)+' —— 去对话里说「看更新」就能加。'; }
+    }).catch(function(err){ if(m) m.textContent='检查失败：'+err.message; });
   });
   document.addEventListener('click', function(e){
     if(!(e.target && e.target.id === 'setSaveAs')) return;

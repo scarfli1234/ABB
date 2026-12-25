@@ -57,7 +57,7 @@ def secret(dotted, env_name=None):
 
 
 _TOP_KEYS = {"server", "llm", "datasources", "paths", "auth", "access", "approval", "loop", "hands", "org",
-             "background", "notify", "features", "federation"}
+             "background", "notify", "features", "federation", "updates"}
 _SIGNAL_KEYS = {"enabled", "interval_sec", "disk_warn_pct", "mem_avail_warn_pct", "load_warn_factor", "_note"}
 
 

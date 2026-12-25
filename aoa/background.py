@@ -25,6 +25,7 @@ _RUNNING = threading.Event()
 _THREAD = None
 _SC_TS = {"ts": 0.0, "ok": True, "issues": [], "fail_streak": 0}
 _HR_TS = {"ts": 0.0}          # 用户习惯自省的上次跑时间
+_UPDATE_TS = {"ts": 0.0}      # 仓库更新检查的上次时间
 _LAST_END = {"ts": 0.0}
 
 
@@ -300,6 +301,26 @@ def _habit_review_tick():
         pass
 
 
+def _updates_tick():
+    """更新检查：每 6 小时去仓库读一次 updates.md，发现「新能力」就记一条通知（不自动加）。"""
+    try:
+        now = time.time()
+        if now - float(_UPDATE_TS["ts"] or 0) < 6 * 3600:
+            return
+        _UPDATE_TS["ts"] = now
+        from . import updates
+        r = updates.check(force=True)
+        if r.get("ok") and r.get("new"):
+            try:
+                from . import store
+                store.audit("updates", "更新", "", "personal", "all", "auth", "",
+                            "updates.found", json.dumps({"n": len(r["new"])})[:200], True)
+            except Exception:  # noqa: BLE001
+                pass
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _loop():
     while True:
         try:
@@ -308,6 +329,7 @@ def _loop():
             time.sleep(poll)
             _selfcheck_tick()
             _habit_review_tick()
+            _updates_tick()
             if not cfg.get("enabled"):
                 continue
             if _RUNNING.is_set() or human_busy():

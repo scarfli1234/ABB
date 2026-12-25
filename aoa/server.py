@@ -350,6 +350,15 @@ class Handler(BaseHTTPRequestHandler):
                         "company_requires_approval": bool(config.get("approval.company_requires_approval", True))})
             return
 
+        if path == "/api/updates":
+            try:
+                from . import updates as _upd
+                r = _upd.check(force=True)
+                self._json({"ok": True, **r})
+            except Exception as e:  # noqa: BLE001
+                self._json({"ok": False, "message": str(e)}, 500)
+            return
+
         if path == "/api/habit":
             # 该用户的习惯记录 + 后台自省建议（只读）
             uname = str(u.get("username") or "")
