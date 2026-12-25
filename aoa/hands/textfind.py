@@ -28,8 +28,16 @@ def _run_find(ctx, args):
     d = parse_args(args) if not isinstance(args, dict) else dict(args)
     pat = str(pick_any(d, "pattern", "q", "query", "关键词", "模式") or "").strip()
     raw = str(pick_any(d, "path", "dir", "目录", "路径") or "").strip()
-    limit = int(pick_any(d, "limit", "max", "条数") or 60)
+    try:
+        limit = int(float(str(pick_any(d, "limit", "max", "条数") or 60)))
+    except Exception:  # noqa: BLE001
+        limit = 60
     limit = max(1, min(200, limit))
+    try:
+        offset = int(float(str(pick_any(d, "offset", "跳过", "起始") or 0)))
+    except Exception:  # noqa: BLE001
+        offset = 0
+    offset = max(0, offset)
     # 只找“界面文字”：带引号的中文字符串
     out = []
     try:
@@ -54,6 +62,7 @@ def _run_find(ctx, args):
                     continue
                 if x.endswith((".py", ".js", ".html", ".htm", ".css", ".json", ".md", ".txt")):
                     cand.append(os.path.join(dp, x))
+    out = []
     for fp in sorted(cand):
         try:
             if os.path.getsize(fp) > 800_000:
@@ -70,17 +79,28 @@ def _run_find(ctx, args):
                 if pat and not re.search(pat, s, re.I):
                     continue
                 out.append(f"{rel}:{i}: {s[:120]}")
-                if len(out) >= limit:
-                    break
-            if len(out) >= limit:
-                break
-        if len(out) >= limit:
-            break
-    if not out:
+    total = len(out)
+    if total == 0:
         return "没有找到带中文的界面文字" + (f"（pattern={pat}）" if pat else "") + "。"
-    head = f"找到 {len(out)} 条界面文字" + (f"（pattern={pat}）" if pat else "") + "：\n"
-    tail = "\n……（已截到上限；可加 pattern 缩小范围，或 path 指定文件）" if len(out) >= limit else ""
-    return clip(head + "\n".join(out) + tail, 6000)
+    page = out[offset:offset + limit]
+    if not page:
+        return (f"共找到 {total} 条界面文字，但 offset={offset} 已超出范围。"
+                f"把 offset 调小（范围 0 ~ {max(0, total - 1)}），或换 path/pattern 缩小范围。")
+    end = offset + len(page)
+    head = (f"共找到 {total} 条界面文字" + (f"（pattern={pat}）" if pat else "")
+            + f"；本次返回第 {offset + 1}-{end} 条" + ("（已分页，后面还有）" if end < total else "（这是全部）")
+            + "：\n")
+    tail = ""
+    if end < total:
+        tail = (f"\n…还有 {total - end} 条未返回。继续拿用：text.find "
+                f"{{\"path\":\"{raw or ''}\""
+                + (f",\"pattern\":\"{pat}\"" if pat else "")
+                + f",\"offset\":{end},\"limit\":{limit}}}")
+    body = head + "\n".join(page) + tail
+    if len(body) > 6000:
+        body = body[:6000] + (f"\n…（本次输出还被 6000 字上限截断：共 {total} 条，已返回 {len(page)} 条；"
+                              f"把 limit 调小或用 pattern 缩小范围再取。）")
+    return body
 
 
 register_action({

@@ -111,13 +111,15 @@ def _run_list(ctx, args):
     limit = int(config.get("hands.files.max_list") or 160)
     lines = [f"目录 {rel}（根 {os.path.dirname(p) if rel != '.' else p}）："]
     shown = 0
+    total_items = sum(1 for n in names if n not in _SKIP_DIRS and not n.endswith(".pyc"))
     for n in names:
         if n in _SKIP_DIRS or n.endswith(".pyc"):
             continue
         full = os.path.join(p, n)
         shown += 1
         if shown > limit:
-            lines.append(f"…（还有更多，已截断 {limit} 项）")
+            lines.append(f"…（已截断：这个目录共 {total_items} 项，只列了前 {limit} 项，还有 {total_items - limit} 项没给你。"
+                         f"这是程序按上限截的，别当成全部；要看完用 files.list 加更具体的子目录，或 files.search 按名字找）")
             break
         if os.path.isdir(full):
             lines.append(f"  {n}/")

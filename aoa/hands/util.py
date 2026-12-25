@@ -98,7 +98,10 @@ def clip(text, limit):
     text = str(text or "")
     if len(text) <= limit:
         return text
-    return text[:limit] + f"\n…（截断，原文 {len(text)} 字）"
+    return (text[:limit]
+            + f"\n…（已截断：原文共 {len(text)} 字，你只拿到前 {limit} 字，还差 {len(text) - limit} 字未给你。"
+              f"这是程序按上限截的，不是你看到了全部——别把这次结果当完整结果。"
+              f"要拿剩下的：换更小的范围（加 pattern / 限定文件 / 分页参数）再拿一次。）")
 
 
 _REDACT = re.compile(r"(?i)(password|passwd|pwd|secret|token|api[_-]?key)(\s*[=:：]\s*)(\S+)")
