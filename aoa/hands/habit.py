@@ -134,6 +134,24 @@ def _run_get(ctx, args):
     return ("这个用户的习惯（当前记录）：\n" + clip(t, 3000)) if t else "这个用户还没有习惯记录。"
 
 
+def _run_review(ctx, args):
+    """看后台自省产出的习惯/适配建议（不自动改任何东西）。"""
+    uname = _user(ctx).get("username") or ""
+    try:
+        from .. import habit_review
+        hr = habit_review.latest(uname)
+    except Exception:  # noqa: BLE001
+        hr = None
+    if not hr:
+        return "还没有习惯自省记录（后台空闲时会自动跑）。"
+    lines = [f"习惯自省（{hr.get('generated_at')}）：{hr.get('note') or ''}"]
+    for h in (hr.get("habits") or [])[:8]:
+        lines.append(f"- 习惯[{h.get('kind') or ''}] {h.get('text') or ''}")
+    for s in (hr.get("suggestions") or [])[:8]:
+        lines.append(f"- 建议：{s.get('what') or ''}" + (f"（{s.get('why')}）" if s.get("why") else ""))
+    return clip("\n".join(lines), 3000)
+
+
 def _run_set(ctx, args):
     uname = _user(ctx).get("username") or ""
     if not uname:
@@ -188,4 +206,11 @@ register_action({
     "hand": "habit", "kind": "write", "risk": "low", "min_scope": "self",
     "desc": "删除当前账号的习惯记录（给 text 关键词删那条；不传给就全清）",
     "params": 'how 用 JSON：{"text":"标签页"} 或 {} 全清', "run": _run_forget,
+})
+
+register_action({
+    "id": "habit.review", "label": "看习惯自省建议", "aliases": ["习惯建议", "习惯自省", "适配建议"],
+    "hand": "habit", "kind": "read", "risk": "low", "min_scope": "self",
+    "desc": "看后台按这个用户的使用痕迹总结出的习惯与适配建议（只读；采纳后再用 habit.set / page.* 去改）",
+    "params": "无需参数", "run": _run_review,
 })

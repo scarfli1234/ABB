@@ -350,6 +350,15 @@ class Handler(BaseHTTPRequestHandler):
                         "company_requires_approval": bool(config.get("approval.company_requires_approval", True))})
             return
 
+        if path == "/api/habit":
+            # 该用户的习惯记录 + 后台自省建议（只读）
+            uname = str(u.get("username") or "")
+            from .hands import habit as _habit
+            from . import habit_review as _hr
+            self._json({"ok": True, "habit": _habit.get_habit(uname),
+                        "review": _hr.latest(uname) or {}})
+            return
+
         if path == "/api/page/versions":
             # 页面版本列表（给"新旧版本切换"按钮用）：只读，当前用户可看自己的页面
             if not rbac.can_page(u, page):

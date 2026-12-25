@@ -24,6 +24,7 @@ _PREEMPT = threading.Event()
 _RUNNING = threading.Event()
 _THREAD = None
 _SC_TS = {"ts": 0.0, "ok": True, "issues": [], "fail_streak": 0}
+_HR_TS = {"ts": 0.0}          # 用户习惯自省的上次跑时间
 _LAST_END = {"ts": 0.0}
 
 
@@ -275,6 +276,30 @@ def _selfcheck_tick():
         pass
 
 
+def _habit_review_tick():
+    """用户习惯自省调度：每 30 分钟跑一次（固定间隔，不是每个用户每轮都 LLM）。
+    只在空闲时跑；给当前管理员/最近活跃用户做一次习惯自省（产出建议，不改任何东西）。"""
+    try:
+        now = time.time()
+        if now - float(_HR_TS["ts"] or 0) < 1800:
+            return
+        _HR_TS["ts"] = now
+        if human_busy():
+            return
+        from . import habit_review
+        # 跑最近活跃的用户（默认 admin）；失败不影响主循环
+        r = habit_review.run(_cfg().get("habit_review_user") or "admin")
+        if r.get("ok"):
+            try:
+                from . import store
+                store.audit("habit_review", "习惯自省", "", "personal", "all", "auth", "",
+                            "habit_review.tick", json.dumps({"note": r.get("note"), "n": len(r.get("habits") or [])})[:300], True)
+            except Exception:  # noqa: BLE001
+                pass
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _loop():
     while True:
         try:
@@ -282,6 +307,7 @@ def _loop():
             poll = max(3, min(60, int(cfg.get("poll_sec") or 10)))
             time.sleep(poll)
             _selfcheck_tick()
+            _habit_review_tick()
             if not cfg.get("enabled"):
                 continue
             if _RUNNING.is_set() or human_busy():

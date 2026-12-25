@@ -104,6 +104,18 @@ def _run_review(ctx, args):
                  f"（{((r.get('incidents') or [{}])[-1]).get('ts')} 自动回滚）"
                  if r.get("incidents") else "（无自动回滚记录）"),
              "[建议] " + "；".join(r.get("suggestions") or [])]
+    # 用户习惯自省（后台按用户使用痕迹总结出来的适应建议；没跑过就不显示）
+    try:
+        from .. import habit_review
+        hr = habit_review.latest(u.get("username") or "")
+        if hr:
+            lines.append(f"[用户习惯自省]（{hr.get('generated_at')}）" + (hr.get("note") or ""))
+            for h in (hr.get("habits") or [])[:6]:
+                lines.append(f"  - 习惯[{h.get('kind') or ''}] {h.get('text') or ''}")
+            for s in (hr.get("suggestions") or [])[:5]:
+                lines.append(f"  - 建议：{s.get('what') or ''}" + (f"（{s.get('why')}）" if s.get("why") else ""))
+    except Exception:  # noqa: BLE001
+        pass
     return "\n".join(lines)
 
 

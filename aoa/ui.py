@@ -1902,7 +1902,13 @@ $('#logoutBtn').addEventListener('click', async ()=>{ try{await api('/api/logout
     m.innerHTML='<div style="background:#fff;border-radius:14px;width:min(560px,96vw);padding:18px 20px;box-shadow:0 12px 40px rgba(0,0,0,.18);font-size:13px;color:#1f2937;">'
       +'<div style="display:flex;justify-content:space-between;align-items:center;"><b style="font-size:15px;">我的偏好</b><button class="ghost" id="prefClose">关闭</button></div>'
       +'<textarea id="prefText" rows="7" maxlength="2000" style="width:100%;border:1px solid #d1d5db;border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.65;resize:vertical;box-sizing:border-box;"></textarea>'
-      +'<div style="display:flex;gap:8px;margin-top:10px;align-items:center;"><button class="btn btn-ok" id="prefSave">保存</button><button class="ghost" id="prefClear">清空</button><span id="prefMsg" style="margin-left:6px;color:#237a4b;"></span></div></div>';
+      +'<div style="display:flex;gap:8px;margin-top:10px;align-items:center;"><button class="btn btn-ok" id="prefSave">保存</button><button class="ghost" id="prefClear">清空</button><span id="prefMsg" style="margin-left:6px;color:#237a4b;"></span></div>'
+      +'<div style="margin-top:14px;border-top:1px solid #e5e7eb;padding-top:10px;">'
+      +'<b style="font-size:13px;">我的习惯</b>'
+      +'<div style="font-size:11.5px;color:#6b7280;margin:4px 0 6px;">我按你怎么说话、怎么做事记下来的习惯。后台会自己总结；看到觉得对就留，不对就说一声。</div>'
+      +'<pre id="habitText" style="margin:0;padding:8px 10px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;font-size:12px;line-height:1.6;white-space:pre-wrap;max-height:120px;overflow:auto;">（还没有）</pre>'
+      +'<div id="habitSuggest" style="font-size:12px;color:#6b7280;margin-top:6px;"></div>'
+      +'</div></div>';
     document.body.appendChild(m);
     m.addEventListener('click', function(e){ if(e.target===m) closePref(); });
     const c=$('#prefClose'); if(c) c.addEventListener('click', closePref);
@@ -1915,6 +1921,17 @@ $('#logoutBtn').addEventListener('click', async ()=>{ try{await api('/api/logout
     const ta=$('#prefText'), msg=$('#prefMsg'); if(msg) msg.textContent='';
     if(ta) ta.value='';
     try{ const r=await api('/api/prefs'); if(ta) ta.value=r.text||''; }catch(e){ toast('加载失败：'+e.message); }
+    try{
+      const h=await api('/api/habit');
+      const ht=$('#habitText'); if(ht) ht.textContent=(h.habit||'').trim() || '（还没有）';
+      const hs=$('#habitSuggest');
+      if(hs){
+        const rv=h.review||{}; const sugg=rv.suggestions||[];
+        if(rv.note || sugg.length){
+          hs.textContent = '后台自省：'+(rv.note||'')+(sugg.length?'  建议 '+sugg.length+' 条（可在对话里说「看习惯建议」）':'');
+        } else hs.textContent='后台还没有自省记录（空闲时会自动跑）。';
+      }
+    }catch(e){}
   }
   async function savePref(clear){
     const ta=$('#prefText'), msg=$('#prefMsg');
