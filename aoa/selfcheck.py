@@ -99,16 +99,20 @@ def _check_html():
 def _compile_one(fp):
     """单文件编译：先子进程 py_compile（失败重试一次），仍失败再用同进程 compile() 复核。
     返回 (bad, detail)。bad=True 只在「子进程两次都失败 且 同进程 compile 也抛异常」时给出——
-    避免瞬时环境异常（并发写/解释器抖动）造成整批误判。"""
+    避免瞬时环境异常（并发写/解释器抖动）造成整批误判。
+    ⚠️ 若 sys.executable 指向的 python 不存在（比如 venv 被删），子进程必失败——
+    此时直接跳过子进程，只用同进程 compile() 判断，避免整批误判。"""
+    exe_ok = os.path.isfile(sys.executable or "")
     err = ""
-    for _ in range(2):
-        try:
-            r = subprocess.run([sys.executable, "-m", "py_compile", fp], capture_output=True, text=True, timeout=30)
-            if r.returncode == 0:
-                return False, ""
-            err = (r.stderr or "").strip().splitlines()[-1][:140] if (r.stderr or "").strip() else "未知"
-        except Exception as e:  # noqa: BLE001
-            err = f"子进程异常 {e}"
+    if exe_ok:
+        for _ in range(2):
+            try:
+                r = subprocess.run([sys.executable, "-m", "py_compile", fp], capture_output=True, text=True, timeout=30)
+                if r.returncode == 0:
+                    return False, ""
+                err = (r.stderr or "").strip().splitlines()[-1][:140] if (r.stderr or "").strip() else "未知"
+            except Exception as e:  # noqa: BLE001
+                err = f"子进程异常 {e}"
     # 同进程复核：能 compile 通过就不算坏（只报告，不回退）
     try:
         with open(fp, "r", encoding="utf-8", errors="replace") as f:
@@ -122,6 +126,8 @@ def _check_compile():
     """语法编译：aoa/ 下所有 py 文件。子进程 py_compile 失败时重试 + 同进程 compile() 复核，避免偶发误报。"""
     out = {"ok": True, "issues": [], "bad": []}
     aoa_dir = os.path.join(ROOT, "aoa")
+    if not os.path.isfile(sys.executable or ""):
+        out["issues"].append(f"提示：当前解释器路径不存在（{sys.executable}），已改用同进程 compile() 判断（不算失败）")
     for fn in sorted(os.listdir(aoa_dir)):
         if not fn.endswith(".py"):
             continue
