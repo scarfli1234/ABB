@@ -5,7 +5,8 @@
   2) 覆盖：data/limits_override.json（AOA 自己通过 self.limits_set 写入；重启保持；reset 恢复基线）
   3) 硬上限：本文件 CAPS / FLOORS —— 无论 config 还是覆盖值都不能突破（防止跑飞、烧费）。
 
-说明：hard_max_rounds 是总闸（仍只在 config.json 里改），覆盖层不能碰它。
+说明：hard_max_rounds 是总闸——现在也允许覆盖（受 CAPS["hard_max_rounds"] 保护，默认 60），
+      这样「写程序 / 做复杂东西」这类用途可以自己把总闸抬高；不覆盖时仍用 config 里的值（默认 24）。
 """
 import json
 import os
@@ -19,6 +20,7 @@ _LOCK = threading.Lock()
 # 可被 AOA 覆盖的键 → 硬上限（token / 字符 / 轮数）
 CAPS = {
     "max_rounds": 60,
+    "hard_max_rounds": 60,
     "conv_max_rounds": 30,
     "group_max_rounds": 15,
     "explore_rounds": 8,
@@ -37,6 +39,7 @@ CAPS = {
 
 FLOORS = {
     "max_rounds": 1,
+    "hard_max_rounds": 1,
     "conv_max_rounds": 1,
     "group_max_rounds": 1,
     "explore_rounds": 1,
@@ -56,6 +59,7 @@ FLOORS = {
 # 给 AI 看的中文名
 LABELS = {
     "max_rounds": "单次唤醒最多自主轮次",
+    "hard_max_rounds": "轮次总闸（程序硬上限，可自己抬）",
     "conv_max_rounds": "群聊@直答最多轮次",
     "group_max_rounds": "群聊自动接话最多轮次",
     "explore_rounds": "改代码前最多只读调研轮次",
@@ -131,12 +135,13 @@ def effective():
                 out[k] = _clamp(k, raw[k])
             except ValueError:
                 out.pop(k, None)
-    out.update(overrides())
-    # 总闸仍来自 config（覆盖层不能抬 hard_max_rounds）
+    # 总闸：取 config 的 hard_max_rounds（默认 24，clamp 到 CAPS）
     try:
-        out["hard_max_rounds"] = max(1, min(CAPS["max_rounds"], int(raw.get("hard_max_rounds", 60))))
+        out["hard_max_rounds"] = max(1, min(CAPS["hard_max_rounds"], int(raw.get("hard_max_rounds", 24))))
     except Exception:  # noqa: BLE001
-        out["hard_max_rounds"] = 60
+        out["hard_max_rounds"] = 24
+    # 覆盖层（已 clamp）可以改任何可调键，包括 hard_max_rounds（把总闸抬到 CAPS 内）
+    out.update(overrides())
     return out
 
 
@@ -210,6 +215,10 @@ def describe():
     else:
         lines.append("- 自主预算（当前生效=config 基线）：" + "；".join(f"{LABELS.get(k, k)}={eff.get(k)}" for k in CAPS if k in eff))
     lines.append("- 可调键与程序硬上限：" + "；".join(f"{k}≤{CAPS[k]}" for k in CAPS))
-    lines.append("- 调整：self.limits_set {\"set\":{\"max_rounds\":36,\"read_clip_chars\":8000},\"note\":\"为什么\"}；"
+    lines.append("- **轮次和上下文是预算，不是配额**——按当前用途和任务量自己判断够不够："
+                 "简单问答不用调；写程序 / 做复杂页面 / 多文件改造这类明显需要更多轮次时，"
+                 "用 self.limits_set 把 max_rounds 和 hard_max_rounds 一起抬高（总闸也能抬到 "
+                 f"{CAPS['hard_max_rounds']}），并写清理由。\n"
+                 "- 调整：self.limits_set {\"set\":{\"max_rounds\":48,\"hard_max_rounds\":60},\"note\":\"写程序需要更多轮\"}；"
                  "恢复基线：self.limits_set {\"reset\":true}。只在任务确实需要时按上限定，不要无故拉满；调高会增加每次调用的 token 消耗。")
     return "\n".join(lines)

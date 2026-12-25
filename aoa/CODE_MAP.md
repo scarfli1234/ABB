@@ -113,7 +113,7 @@
 - `remind.cancel`（write / low）：取消当前账号的一条待触发提醒（需要先 remind.list 拿编号）
 - `remind.list`（read / low）：列出当前账号还没触发的定时提醒（编号、时间、内容）
 - `self.limits`（read / low）：查看当前模型能力（上下文窗口/输出上限）与自己当前生效的自主预算（轮次/每轮动作/观察窗口/读取截断/历史条数）、基线、覆盖值与程序硬上限
-- `self.limits_set`（write / medium）：在程序硬上限内临时调整 AOA 自己的自主预算（写覆盖层 data/limits_override.json，重启保持；不动 config.json）：max_rounds/conv_max_rounds/group_max_rounds/
+- `self.limits_set`（write / medium）：在程序硬上限内临时调整 AOA 自己的自主预算（写覆盖层 data/limits_override.json，重启保持；不动 config.json）：max_rounds/hard_max_rounds/conv_max_rounds/group_max_rounds/（hard_max_rounds 是轮次总闸，可抬到 CAPS 上限 60）
 - `self.review`（read / low）：（仅管理员）查看空闲自省报告：近期做过什么、对话有什么、未完成任务、改进建议（只读）
 - `shell.exec`（write / high）：（仅管理员）在宿主机用 bash 执行任意命令并返回 stdout/stderr/exit（如 systemctl status、docker、ps、curl 本机端口、安装包）；默认 cwd=部署根目录（见运行环境块）；关机/格式化/删数
 - `signals.set`（write / medium）：（仅管理员）修改 config.json 的 hands.signals：enabled=true/false（彻底开关探针巡检）、interval_sec、disk_warn_pct、mem_avail_warn_pct、load_war
