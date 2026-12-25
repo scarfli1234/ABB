@@ -983,6 +983,10 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
             f"判断：{last_judgement}",
             f"共自主执行 {rounds} 轮；动作执行情况：\n{_summary_of_changes(results)}",
         ]
+        if last_trunc:
+            payload_lines.append(
+                "重要：上一轮你的输出达到长度上限被截断了（可能动作参数不完整、没写完）。"
+                "在答复里要如实说：这次可能不完整/被截断，别声称已完成。")
         for r in results:
             if r["status"] == "executed" and r.get("output"):
                 payload_lines.append(f"\n[{r['what']} 返回]\n{str(r['output'])[:tool_clip]}")
@@ -1058,7 +1062,11 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
     final_answer = _sanitize_answer(final_answer) or _sanitize_answer(last_judgement)
     if not final_answer:
         final_answer = ("本轮未产生有效结论。\n" + _summary_of_changes(results)) if results else "本轮未产生有效结论，也未执行动作。"
+    if last_trunc:
+        final_answer = final_answer + ("\n\n（注：我上一轮的输出达到长度上限被截断了，可能没写完——"
+                                       "这次结果是按被截断的内容做的，可能不完整。）")
     result = {
+        "truncated": bool(last_trunc),
         "answer": final_answer,
         "need": last_need,
         "judgement": last_judgement,
