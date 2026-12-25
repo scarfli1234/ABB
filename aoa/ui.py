@@ -868,6 +868,16 @@ body.display-mode .subbar{justify-content:flex-end;}
     </div>
   </div>
 </div>
+<div id="verModal" class="hidden" style="position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.42);display:flex;align-items:center;justify-content:center;padding:16px;">
+  <div style="width:100%;max-width:560px;background:#fff;border-radius:14px;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.25);max-height:80vh;overflow:auto;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <b style="font-size:16px;">页面版本</b>
+      <button class="ghost" id="verClose">关闭</button>
+    </div>
+    <div style="font-size:12.5px;color:#6b7280;margin-bottom:10px;">点「切到这一版」立即换回当时的页面（样式/组件/标签页）。切换本身也会记成一个新版本，随时能再切回来。</div>
+    <div id="verList" style="display:flex;flex-direction:column;gap:6px;"></div>
+  </div>
+</div>
 <div id="appView" class="hidden">
   <div id="fullscreenBox" class="hidden"><iframe id="fsFrame" src="" style="width:100%;height:100%;border:0;background:#000"></iframe><button id="fsExit" title="退出全屏">× 退出</button></div>
   <div class="topbar">
@@ -899,6 +909,7 @@ body.display-mode .subbar{justify-content:flex-end;}
         <span style="margin-left:auto;display:flex;gap:6px">
           <button class="ghost hidden" id="dashToggle">概览</button>
           <button class="ghost hidden" id="rsideToggle">工具面板</button>
+          <button class="ghost" id="verBtn" title="切回上一版 / 看历史版本">版本</button>
           <button class="ghost" id="refreshBtn">刷新</button>
         </span>
       </div>
@@ -1704,6 +1715,41 @@ $('#fsExit').addEventListener('click', async ()=>{
     if(e.target && e.target.id === 'settingsBtn'){ showSet(true); }
     if(e.target && (e.target.id === 'setClose' || e.target.id === 'setCancel')){ showSet(false); }
     if(e.target && e.target.id === 'setModal'){ showSet(false); }
+  });
+  // ---- 页面版本：新旧版本切换 ----
+  function showVer(on){ var m=$('#verModal'); if(!m) return; m.classList.toggle('hidden', !on); }
+  function paintVer(list, curRev){
+    var box=$('#verList'); if(!box) return;
+    box.innerHTML='';
+    if(!list || !list.length){ box.innerHTML='<div style="font-size:12.5px;color:#9ca3af;">还没有历史版本。</div>'; return; }
+    list.forEach(function(v){
+      var row=document.createElement('div');
+      row.style.cssText='display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px;';
+      var info=document.createElement('div'); info.style.cssText='flex:1;min-width:0;';
+      info.innerHTML='<b>rev '+v.rev+'</b>'+(v.current?' <span style="color:#16a34a;">· 当前</span>':'')
+        +'<div style="font-size:12px;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+esc(v.ts||'')+(v.actor?' · '+esc(v.actor):'')+(v.summary?' · '+esc(v.summary):'')+'</div>';
+      row.appendChild(info);
+      if(!v.current){
+        var b=document.createElement('button'); b.className='ghost'; b.textContent='切到这一版';
+        b.addEventListener('click', function(){
+          b.disabled=true; b.textContent='切换中…';
+          api('/api/page/rollback',{method:'POST',body:JSON.stringify({page:PAGE,rev:v.rev})}).then(function(j){
+            toast('已切到 rev '+v.rev); showVer(false); if(typeof loadPageCfg==='function') loadPageCfg();
+          }).catch(function(err){ b.disabled=false; b.textContent='切到这一版'; toast('切换失败：'+err.message); });
+        });
+        row.appendChild(b);
+      }
+      box.appendChild(row);
+    });
+  }
+  document.addEventListener('click', function(e){
+    if(e.target && e.target.id === 'verBtn'){
+      showVer(true);
+      api('/api/page/versions').then(function(j){ paintVer(j.versions||[], j.current_rev); }).catch(function(err){
+        var box=$('#verList'); if(box) box.innerHTML='<div style="color:#b91c1c;font-size:12.5px;">读取失败：'+esc(err.message||'')+'</div>';
+      });
+    }
+    if(e.target && (e.target.id === 'verClose' || e.target.id === 'verModal')){ showVer(false); }
   });
   document.addEventListener('click', function(e){
     if(!(e.target && e.target.id === 'setTest')) return;

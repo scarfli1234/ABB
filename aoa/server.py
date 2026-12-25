@@ -350,6 +350,22 @@ class Handler(BaseHTTPRequestHandler):
                         "company_requires_approval": bool(config.get("approval.company_requires_approval", True))})
             return
 
+        if path == "/api/page/versions":
+            # 页面版本列表（给"新旧版本切换"按钮用）：只读，当前用户可看自己的页面
+            if not rbac.can_page(u, page):
+                self._json({"ok": False, "message": "无权访问该页面"}, 403)
+                return
+            from .hands import pages as pagehand
+            try:
+                _page, owner, _cfg, cur_rev = pagehand._ctx_load({"user": u, "scope": u.get("scope"), "page": page})
+                rows = store.page_revs(_page, owner, 20)
+                out = [{"rev": r["rev"], "ts": r["ts"], "actor": r.get("actor_name") or r.get("actor") or "",
+                        "summary": r.get("summary") or "", "current": r["rev"] == cur_rev} for r in rows]
+                self._json({"ok": True, "page": _page, "current_rev": cur_rev, "versions": out})
+            except Exception as e:  # noqa: BLE001
+                self._json({"ok": False, "message": f"读取版本失败：{e}"}, 500)
+            return
+
         if path == "/api/discussions":
             from . import multimodel
             if str(u.get("scope") or "") != "all":
@@ -822,6 +838,23 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "message": str(e)}, 400)
                 return
             self._json({"ok": True, "message": r})
+            return
+
+        if path == "/api/page/rollback":
+            from .hands import pages as pagehand
+            pg = str(body.get("page") or "personal")
+            if not rbac.can_page(u, pg):
+                self._json({"ok": False, "message": "无权访问该页面"}, 403)
+                return
+            rev = body.get("rev")
+            if rev is None:
+                self._json({"ok": False, "message": "需要 rev（版本号）"}, 400)
+                return
+            try:
+                r = pagehand._run_rollback({"user": u, "scope": u.get("scope"), "page": pg}, {"rev": rev})
+                self._json({"ok": True, "message": r})
+            except Exception as e:  # noqa: BLE001
+                self._json({"ok": False, "message": str(e)}, 400)
             return
 
         if path == "/api/page/fullscreen":
