@@ -1,75 +1,71 @@
 # ABB
 
-一个能听你说、能改自己的 Agent。早期版本，还在打磨。
+一个能听你说、能改自己的 Agent。早期版本。
 
 哪里想调整，直接说，它自己去改。
-我在工作之余摸索了一阵，攒了些经验，然后抽出来放这里。还在开发过程中，有些能力刚长出来，验证也才起步。放上来是想，如果有人觉得有意思，可以一起看看还能怎么做。
+工作之余摸索了一阵，攒了些经验，抽出来放这里。有些能力刚长出来，验证才起步。放上来是想，如果有人觉得有意思，可以一起看看还能怎么做。
 
 ## 为什么是「能改自己」
 
 我觉得 Agent 本身应该也要变成使用者自己想要的状态。
-所以我让它听意见、改自己，改完自己验证效果。这条线叫自适应。
+所以让它听意见、改自己，改完自己验证效果。这条线叫自适应。
 
 | 环节 | 它做什么 |
 |---|---|
-| 听你说 | 一句话就能叫它动，「这里要改一下」，直接说就行 |
-| 自己判断 | 一次唤醒 = 自主多轮：看材料、判断要不要动、改、结果回传下一轮，直到办完或到上限；也允许它判断「已足够」，给出理由收尾 |
-| 改 | 配置、方法、代码、自己的记忆，都能自己动。改 .py 会自动重启 |
-| 验证 | 改完重启后，下一轮自动进入待验证续作：读回、调动作、跑命令确认改动真的生效。生效就收尾，否则接着改 |
-| 记 | 分层记忆落文件：p7_self 我是谁，p7_map 能改什么，p7_model 这个模型的脾气，p7_card 对某对象的认识，p7_global_lessons 通用教训 |
+| 听你说 | 一句话就能叫它动，「这里要改一下」 |
+| 自己判断 | 一次唤醒 = 自主多轮：看材料、判断、改、回传，直到办完或到上限。觉得「已足够」也能给出理由收尾 |
+| 改 | 配置、方法、代码、记忆，都能自己动。改 .py 会自动重启 |
+| 验证 | 改完重启，下一轮自动验：读回、调动作、跑命令确认生效。生效就收尾，否则接着改 |
+| 记 | 记忆落文件：p7_self 我是谁，p7_map 能改什么，p7_model 模型脾气，p7_card 对某对象的认识，p7_global_lessons 通用教训 |
 
 ## 护栏与自检
 
-敢让它改自己，前提是改坏了能收拾。所以它自带这些，都是代码里在跑的东西。
+搞坏了自己可以收尾。
 
 - 风险分级：动作的风险由代码预设，模型可以建议加严
-- 写前快照加失败还原：改任何东西前先拍快照，失败自动还原，files.revert 可手动回滚
-- 自检自愈：每 5 分钟体检一次，页面关键元素、JS 语法、全量 py 编译、记忆种子、健康接口。发现坏了就回退到快照或基线，把根因写进经验
+- 写前快照，失败还原，files.revert 可回滚
+- 自检自愈：每 5 分钟体检一次，坏了就回退到快照或基线，把根因写进经验
 - 确认单：高风险动作和身份类改动先出确认单，人点了才生效
 - 权限与隔离：账号、部门、范围三级，页面按账号隔离
 
-这些让「让它改自己的代码」这件事变得可接受。
-
 ## 还有这些
 
-- 能自己干活，也有预算：一轮跑 max_rounds 次判断、动作、观测，轮次、读取、上下文都有预算。轮次和上下文按任务来定，写程序或改复杂页面时它能自己用 self.limits_set 把 max_rounds 和 hard_max_rounds 一起抬高并写明理由，简单问答保持默认
-- 动作是插件：内核只管调度，aoa/hands/ 下每个 .py 用 register_action 注册，重启自动发现，加新能力只要写新文件
-- 能把自己长成任何样子：个人页数据驱动，样式、组件、标签页都能改；page.app_write 写整页 HTML 和小游戏，page.fullscreen 全屏接管；技能槽是可改名、可定用途的基础能力
+- 自己干活，也有预算：轮次、读取、上下文都有预算。按任务来定，写程序或改复杂页面时它能用 self.limits_set 自己抬高 max_rounds 和 hard_max_rounds，简单问答保持默认
+- 动作是插件：内核只管调度，aoa/hands/ 下一个 .py 一个动作，重启自动发现
+- 能把自己长成任何样子：样式、组件、标签页都能改；page.app_write 写整页 HTML 和小游戏，page.fullscreen 全屏接管；技能槽可改名、可定用途
 
 ## 它现在是什么状态
 
-概念是想清楚了的，工程还在定型。我按自己的理解搭了骨架，很多地方先做到能跑，再慢慢跑好。
+概念想清楚了，工程还在定型。先做到能跑，再慢慢跑好。
 
-有一堆能力长出来了，但还在验证。组织治理相关的东西，审批单、RBAC、审计、群聊、部门页，默认全部关着，config.json 里 features 全是 false。它们是我在一个真实组织环境里思考、尝试之后留下的，还在打磨。
+有些能力长出来了，还在验证。组织治理那些，审批单、RBAC、审计、群聊、部门页，默认全部关着（config.json 里 features 全是 false）。它们是我在一个真实组织环境里思考、尝试之后留下的。
 
-所以默认跑起来，你看到的就是一个个人助手加护栏的最小版本。那些公司向的能力要自己开，开了之后的效果还需要再验证。
+默认跑起来，你看到的就是一个个人助手加护栏的最小版本。公司向的能力要自己开，开了之后的效果还需要再验证。
 
-欢迎交流。我是边做边摸索，在学着做 Agent 这一套。如果你觉得里面某个点有意思，或者想拿去改成自己的，欢迎提 issue 或讨论。「还能怎么做」比「这个做得多好」更值得聊。
+欢迎交流。我是边做边摸索，在看 Agent 这一套。觉得某个点有意思，或者想拿去改成自己的，欢迎提 issue 或讨论。
 
 ## 包里有什么
 
 | 层 | 内容 |
 |---|---|
-| 内核 | core.py 自主循环 run_round；core_prompt.py 判断提示词与规则；protocol.py JSON 协议与兜底解析 |
-| 自适应 | core.py：改前快照，高风险或身份类出确认单，改动落账，重启后自动待验证续作，教训写进分层记忆 |
-| 安全 | guard.py 风险、护栏、快照回滚、白名单；tickets.py 确认单状态机，公司环境叫审批单；rbac.py self/dept/all |
+| 内核 | core.py 自主循环；core_prompt.py 提示词与规则；protocol.py JSON 协议与兜底解析 |
+| 自适应 | core.py：改前快照，高风险或身份类出确认单，改动落账，重启后待验证续作，教训写进记忆 |
+| 安全 | guard.py 风险、护栏、快照回滚、白名单；tickets.py 确认单；rbac.py self/dept/all |
 | 自检 | selfcheck.py 体检、自愈、基线快照、教训 |
 | 记忆 | memory.py 分层记忆 p7_*、索引、体检 |
-| 预算 | limits.py 基线、覆盖层、硬上限，加上动作 self.limits* |
-| 模型 | llm.py OpenAI 兼容 /chat/completions，本地或云端都行 |
-| 服务 | server.py HTTP 与 SSE /api/chat 和各类 API；ui.py 单文件前端，零依赖 |
-| 账号 | auth.py 本地账号或 LDAP/AD；org.py 可选静态人员表 |
-| 技能 | aoa/hands/：files.*、memory.*、page.*、grp.*、shell、ssh、status/logs/procs/netdiag、alerts、self.check、self.review、self.limits*、remind/pref/tool、mcp、pc、web.search、federation、skill.*、deliver |
-| 后台 | background.py 空闲自主学习与自检 tick，默认只开自检；idle_review.py、code_scanner.py、code_self_repair.py |
+| 预算 | limits.py 基线、覆盖层、硬上限；动作 self.limits* |
+| 模型 | llm.py OpenAI 兼容，本地或云端都行 |
+| 服务 | server.py HTTP 与 SSE；ui.py 单文件前端，零依赖 |
+| 账号 | auth.py 本地账号或 LDAP/AD；org.py 可选人员表 |
+| 技能 | aoa/hands/：files、memory、page、grp、shell、ssh、status/logs/procs/netdiag、alerts、self、remind/pref/tool、mcp、pc、web.search、federation、skill、deliver |
+| 后台 | background.py 空闲学习与自检 tick，默认只开自检；idle_review.py、code_scanner.py、code_self_repair.py |
 
-动作清单见 aoa/CODE_MAP.md，里面有每个动作的用途、参数、风险档。
+动作清单见 aoa/CODE_MAP.md，每个动作的用途、参数、风险档都在里面。
 
 ## 快速开始
 
-Windows 上：
-
 ```bat
-deploy.bat            :: 一键建虚拟环境、装依赖、启动、打开浏览器
+deploy.bat            :: 一键建环境、装依赖、启动、开浏览器
 ```
 
 或手动：
@@ -79,13 +75,13 @@ python -m venv .venv
 .venv\Scripts\python -m aoa.server      :: 默认 http://127.0.0.1:8090
 ```
 
-首次打开首页会进入配置向导：设账号密码、填模型接口、起实例名。完成后写 config.local.json 并生成 data/.initialized。
+首次打开会进配置向导：账号密码、模型接口、实例名。完成后写 config.local.json 并生成 data/.initialized。
 
-模型默认指向本机 Ollama 兼容地址 http://127.0.0.1:11434/v1，换云端只改 llm.openai.base/key/model，key 也可用环境变量 AAO_LLM_KEY。默认安全优先：auth.dev_bypass=false，密码和 secret 是占位符 CHANGE-ME-*；写动作默认关闭，hands.write_execute_enabled=false，个人试用在向导或顶栏设置里打开。
+模型默认指本机 Ollama 兼容地址 http://127.0.0.1:11434/v1。换云端只改 llm.openai.base/key/model，key 也可用环境变量 AAO_LLM_KEY。默认安全优先：auth.dev_bypass=false，密码和 secret 是占位符 CHANGE-ME-*；写动作默认关，hands.write_execute_enabled=false，个人试用在向导或顶栏设置里打开。
 
 ## 模型与档案
 
-顶栏的设置窗口可以选已存档案，点一下即切换；改 base、model、key、上下文窗口、单次输出上限；测试连接；另存为档案。
+顶栏设置窗口：选已存档案点一下即切换；改 base、model、key、上下文窗口、输出上限；测试连接；另存为档案。
 
 接口：GET /api/llm，POST /api/llm 支持更新 llm、activate_profile 切换、save_as 另存，POST /api/llm/test。
 
@@ -93,15 +89,15 @@ python -m venv .venv
 
 ```bat
 .venv\Scripts\python -m aoa.selfcheck            :: 只体检
-.venv\Scripts\python -m aoa.selfcheck --repair   :: 体检加自愈，回退到快照或基线
+.venv\Scripts\python -m aoa.selfcheck --repair   :: 体检加自愈，回退快照或基线
 .venv\Scripts\python smoke_test.py               :: mock 模型跑一轮核心自检，25 项
 ```
 
-自检项：页面关键 id 唯一、script 配对、内联 JS 语法、全量 py 编译、记忆种子、健康接口。自愈把坏文件回退到最近快照或基线副本，教训写进 memory/p7_global_lessons.md。结果在 docs/code_map/incident.json、data/selfcheck/last.json 和审计 selfcheck.*。
+自检项：页面关键 id 唯一、script 配对、内联 JS 语法、全量 py 编译、记忆种子、健康接口。自愈把坏文件回退到最近快照或基线，教训写进 memory/p7_global_lessons.md。结果在 docs/code_map/incident.json、data/selfcheck/last.json 和审计 selfcheck.*。
 
 ## 扩展
 
-1. 加动作：新建 aoa/hands/xxx.py，文件名以字母开头，用 register_action 注册，声明 kind、risk、min_scope，重启后自动发现。照抄 aoa/hands/_example.py。外部系统标 external 且 kind=read，注册阶段拦写动作；凭证从环境变量或配置读，prompt 里只放必要信息
+1. 加动作：新建 aoa/hands/xxx.py，用 register_action 注册，声明 kind、risk、min_scope，重启自动发现。照抄 _example.py。外部系统标 external 且 kind=read，注册阶段拦写动作；凭证从环境变量或配置读
 2. 页面与整页工具：page.widget_add 支持 kpi、bar、line、ring、note、links、notice、task、iframe；复杂交互用 page.app_write 写整页 HTML，走 /grpapp/<name>，page.fullscreen 全屏接管
 3. 接外部数据：config.datasources 加配置，在 hand 里读；配置就绪后自动接入
 4. 换组织或登录：auth.hosts/domain 接 LDAP/AD；org.py 的 _people() 接通讯录；access 配管理员与范围
@@ -110,18 +106,18 @@ python -m venv .venv
 ## 安全边界
 
 - 风险等级由动作预设，模型可以建议加严；危险动作二次确认
-- 写前快照加失败还原；.py 编辑做语法、导入、内嵌 JS 校验；files.revert 可回滚
+- 写前快照，失败还原；.py 编辑做语法、导入、内嵌 JS 校验；files.revert 可回滚
 - 文件与命令白名单，灾难命令拦截，路径防穿越，密钥字段脱敏成 `***`
 - 外部系统写操作以白名单为准
 - 页面 iframe 与全屏接管限定在 /grpapp/<name> 或 http(s)
-- 自检会自己回退坏文件，回退以快照为准，逻辑照旧；连续 2 次失败后触发修复
+- 自检会自己回退坏文件，回退以快照为准；连续 2 次失败后触发修复
 
 ## 文件说明
 
 ```
 deploy.bat             Windows 一键部署
 run.bat                已装好后的启动脚本
-config.json            中性配置，可跑，先改账号密码、secret 与 llm
+config.json            中性配置，先改账号密码、secret 与 llm
 config.example.json    可选项清单
 smoke_test.py          核心自检，mock 模型，零 token 消耗
 aoa/                   核心代码与 hands 插件
