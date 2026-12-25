@@ -486,8 +486,13 @@ def _run_edit(ctx, args):
     if cnt > 1 and not replace_all:
         raise HandError(f"old 片段在 {rel} 中出现 {cnt} 次，请给更长的上下文，或传 replace_all=true")
     out = text.replace(target, new) if replace_all else text.replace(target, new, 1)
-    if len(out) > _max_write():
-        raise HandError(f"修改后文件过长（{len(out)} 字符，上限 {_max_write()}）")
+    # 长度检查：files.edit 是「改一小块」，不该拿绝对上限去卡一个本来就大的文件
+    # （比如 ui.py 22 万字符 > 20 万上限，但它是合法存在的文件，必须能改）。
+    # 规则：改完不能让文件比原来大很多（防把文件改爆）；原本就超限的文件允许改。
+    _base = len(text)
+    _cap = max(_max_write(), _base + 20000)
+    if len(out) > _cap:
+        raise HandError(f"修改后文件过大（{len(out)} 字符，原 {_base}，上限 {_cap}）")
     sid = _safe_write(p, rel, out)
     return (f"已修改 {rel}（{cnt} 处{'全替换' if replace_all else '首处'}，{len(text)} → {len(out)} 字符）{tolerant}"
             + (f"；写前快照 {sid}，可 files.revert 回退" if sid else "")
