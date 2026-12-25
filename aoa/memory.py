@@ -304,18 +304,25 @@ def is_public(name):
 
 
 def kb_items(username=""):
-    """员工侧可见的业务档案（p7_kb_*）；其中个人偏好 p7_kb_pref_* 只给本人，不给别人看。"""
+    """员工侧可见的业务档案（p7_kb_*）；其中个人偏好 p7_kb_pref_* 只给本人，不给别人看。
+    用户习惯（p7_kb_habit_*）同样只给本人，是「这个用户怎么说话、怎么做事」的记录。"""
     out = []
     own_pref = ("p7_kb_pref_" + safe_obj(username) + ".md") if username else ""
+    own_habit = ("p7_kb_habit_" + safe_obj(username) + ".md") if username else ""
     for e in index().get("files", []):
         nm = str(e.get("name") or "")
         if not is_public(nm):
             continue
         if nm.startswith("p7_kb_pref_") and nm != own_pref:
             continue
+        if nm.startswith("p7_kb_habit_") and nm != own_habit:
+            continue
         label = nm[len(KB_PREFIX):-3] if nm.endswith(".md") else nm[len(KB_PREFIX):]
         if nm.startswith("p7_kb_pref_"):
             out.append({"key": f"kb:{nm}", "label": "我的偏好", "hint": f"当前使用者的个人偏好 {nm}（回答风格/称呼等，需遵守）"})
+            continue
+        if nm.startswith("p7_kb_habit_"):
+            out.append({"key": f"kb:{nm}", "label": "我的习惯", "hint": f"当前使用者的语言习惯与做事习惯 {nm}（用户怎么说、怎么做事——先看它再理解用户的话）"})
             continue
         out.append({"key": f"kb:{nm}", "label": f"业务档案·{label}", "hint": f"业务知识档案 {nm}（部门/员工/公司级，服务时可用）"})
     return out
