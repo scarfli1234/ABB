@@ -1,0 +1,218 @@
+{
+ "_doc": "AOA 去公司化核心 · 中性配置（无任何公司绑定）。先改 auth.local_accounts 密码与 auth.secret；模型填 llm.openai；要接外部系统/公司数据源时按 config.example.json 自行扩展。",
+ "server": {
+  "host": "127.0.0.1",
+  "port": 8090,
+  "title": "ABB",
+  "subtitle": "有界自主循环 · 分层文件记忆 · 安全护栏 · 三级授权"
+ },
+ "llm": {
+  "provider": "openai",
+  "openai": {
+   "base": "http://127.0.0.1:11434/v1",
+   "key": "ollama",
+   "model": "qwen3.5:4b",
+   "timeout": 100,
+   "max_tokens": 1800,
+   "temperature": 0.2,
+   "think": false,
+   "_note": "任意 OpenAI 兼容接口（/chat/completions）：本地 llama.cpp/Ollama/vLLM 或云端 API；key 可用环境变量 AAO_LLM_KEY 覆盖"
+  },
+  "ollama": {
+   "base": "http://127.0.0.1:11434",
+   "model": "qwen3.5:4b",
+   "timeout": 120,
+   "num_ctx": 16384,
+   "num_predict": 900,
+   "think": false,
+   "fallback": false,
+   "_note": "可选兜底（默认关闭）"
+  },
+  "profiles": {
+   "default": {
+    "base": "",
+    "key": "",
+    "model": "",
+    "_note": "留空=沿用 llm.openai；填了就是可被多模型讨论选用的另一个模型"
+   }
+  }
+ },
+ "paths": {
+  "data_dir": "data",
+  "memory_dir": "memory",
+  "snapshot_dir": "snapshots",
+  "assets_dir": "assets"
+ },
+ "auth": {
+  "hosts": [],
+  "port": 389,
+  "domain": "",
+  "dn_style": "upn",
+  "timeout": 6,
+  "session_hours": 12,
+  "secret": "CHANGE-ME-TO-A-RANDOM-SECRET",
+  "dev_bypass": false,
+  "local_accounts": [
+   {
+    "user": "admin",
+    "password": "CHANGE-ME-STRONG-PASSWORD",
+    "name": "admin",
+    "dept": "",
+    "job": "",
+    "scope": "all"
+   }
+  ],
+  "_note": "【安全默认】dev_bypass=false（必须登录）；把 local_accounts 里的 change-me 改成强密码、secret 改成随机串；要接组织域时填 hosts/domain。改完先跑 python3 smoke_test.py 看看"
+ },
+ "access": {
+  "default_scope": "self",
+  "external_readonly": true,
+  "admins": [
+   "admin"
+  ],
+  "allow_dept_scope": true,
+  "account_overrides": {},
+  "dept_overrides": {},
+  "scope_rules": [],
+  "_note": "admins=管理员；scope_rules 可按角色/职位推导数据范围（self/dept/all）"
+ },
+ "approval": {
+  "provider": "local",
+  "dev_no_approval": false,
+  "company_requires_approval": false,
+  "company_approvers": [],
+  "dept_approver_keywords": [
+   "部门负责人",
+   "部门分管",
+   "总监",
+   "经理",
+   "主任",
+   "主管"
+  ],
+  "danger_second_confirm": true,
+  "_note": "默认 false：写动作走审批单 + 二次确认（更安全）。本地试用/开发想让写动作直改（仍留快照+审计）时才改 true"
+ },
+ "loop": {
+  "max_rounds": 24,
+  "hard_max_rounds": 24,
+  "explore_rounds": 3,
+  "resume_explore_rounds": 2,
+  "max_stop_pushes": 2,
+  "decision_max_tokens": 2400,
+  "obs_rounds": 2,
+  "obs_max_chars": 12000,
+  "history_chars": 700,
+  "max_changes": 4,
+  "max_reads": 6,
+  "read_clip_chars": 2200,
+  "tool_clip_chars": 2600,
+  "history_turns": 3,
+  "group_max_rounds": 5,
+  "conv_max_rounds": 10,
+  "group_observe_debounce_sec": 6,
+  "group_speak_cooldown_sec": 45,
+  "group_observer_history": 18,
+  "group_note_enabled": true,
+  "_note": "自主预算基线；AOA 可在 aoa/limits.py 的硬上限内用 self.limits_set 自调"
+ },
+ "hands": {
+  "write_execute_enabled": false,
+  "_write_note": "写执行开关（默认 false=需显式开启才落地，更安全）：true 时写动作才真正执行（审计留痕+写前快照）；本地试用可改 true",
+  "logs": {
+   "units": [],
+   "max_lines": 80,
+   "default_lines": 30
+  },
+  "netdiag": {
+   "allowed_hosts": [
+    "127.0.0.1"
+   ],
+   "allowed_ports": [
+    22,
+    80,
+    443,
+    8090
+   ],
+   "allowed_domains": []
+  },
+  "procs": {
+   "watch_units": [],
+   "restart_whitelist": []
+  },
+  "ssh": {
+   "execute_enabled": false,
+   "targets": [],
+   "command_whitelist": [
+    "^uptime$",
+    "^df\\s+-h$",
+    "^free\\s+-m$"
+   ],
+   "restart_whitelist": []
+  },
+  "signals": {
+   "enabled": true,
+   "interval_sec": 90,
+   "disk_warn_pct": 85,
+   "mem_avail_warn_pct": 8,
+   "load_warn_factor": 1.5
+  },
+  "files": {
+   "max_read_chars": 12000,
+   "max_write_chars": 200000,
+   "max_list": 160
+  },
+  "host": {
+   "exec_timeout": 30,
+   "max_output_chars": 6000
+  },
+  "grpattend": {
+   "enabled": false,
+   "_note": "业务数据接入示例位；核心包默认不包含任何公司业务适配器"
+  }
+ },
+ "org": {
+  "people": [],
+  "_note": "可选静态人员表：[{personId,name,dept,job,roles,status,jobNo,email}]，用于登录推导数据范围/找人；不填则所有人默认 self"
+ },
+ "datasources": {},
+ "background": {
+  "enabled": false,
+  "idle_gap_sec": 60,
+  "poll_sec": 10,
+  "cooldown_sec": 5,
+  "max_rounds": 4,
+  "plan_memory": "p7_card_selfstudy.md",
+  "bg_user": {
+   "username": "aoa_bg",
+   "name": "后台学习",
+   "dept": "",
+   "job": "",
+   "scope": "all"
+  },
+  "_note": "后台空闲自主学习：默认关闭（持续调用模型有成本）；需要时改 enabled=true"
+ },
+ "notify": {
+  "long_task_sec": 20,
+  "keep_days": 30,
+  "_note": "站内通知：对话处理超过 long_task_sec 秒完成后给本人记一条未读通知（顶栏铃铛）；不外发。"
+ },
+ "features": {
+  "group_chat": false,
+  "dept_company_pages": false,
+  "_note": "白板起步：features.governance=公司治理入口(审批单/分层记忆/审计)；features.group_chat=群聊；features.tickets=审批单入口；features.dept_company_pages=部门/公司页面。默认全关，识别到公司环境后再建议开启",
+  "governance": false,
+  "tickets": false,
+  "multi_model": false,
+  "federation": false,
+  "skill_names": {},
+  "_skill_note": "skill_names 可改技能显示名（confirm/audit/memory/chat_group/share_page/notify/federation → 任意名）；机制不变只改叫法",
+  "pc_link": false
+ },
+ "federation": {
+  "enabled": false,
+  "token": "",
+  "peers": {},
+  "_note": "联邦（联网和其他机器的 ABB 互通）：默认关。enabled=true 才启用；token=入站口令（对方带 token 才能问本机）；my_url=本机对外地址（邀请码里给别人的地址，不填=server.host:port）；peers=白名单 {名字:{url,token}}；配对流程：一方 fed.invite 生成邀请码→另一方 fed.accept 填入→互相可问。",
+  "my_url": ""
+ }
+}

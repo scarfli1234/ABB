@@ -1,0 +1,246 @@
+"""手：宿主机执行与自身重启 —— 让代理能真正「掌控一切」。
+
+- shell.exec：在本机用 bash 执行命令（root；仅管理员 scope=all）。灾难性命令（关机/格式化/清数据目录/
+  杀戮关键系统/自杀重启）程序拦截；输出截断后返回；每次执行写审计。
+- sys.restart：登记「本轮答复完成后重启自身」（systemd 延迟重启），用于让改完的代码生效。
+  不直接在本轮重启，避免打断正在输出的答复；重启后刷新页面即可用新代码。
+"""
+import os
+import re
+import subprocess
+import time
+
+from .. import config, restart
+from . import register_action
+from .util import HandError, parse_args, pick_any
+
+def _deploy_roots():
+    """部署根目录：按当前部署动态解析（config roots / 配置文件目录 / 代码目录）。"""
+    out = []
+    try:
+        roots = config.get("hands.files.roots") or []
+        if isinstance(roots, str):
+            roots = [roots]
+        out += [str(r) for r in roots if r]
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        cfg_root = os.path.dirname(os.path.abspath(config.path()))
+        if cfg_root:
+            out.append(cfg_root)
+    except Exception:  # noqa: BLE001
+        pass
+    out.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # 本文件所在的 aoa/
+    out.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    seen = []
+    for r in out:
+        r = os.path.normpath(os.path.abspath(r))
+        if r not in seen:
+            seen.append(r)
+    return seen[:6]
+
+
+def _data_dirs():
+    """data / memory / snapshots 的绝对路径（按 paths.* 解析，递归删除前拦）。"""
+    out = []
+    for env in ("AAO_DATA_DIR", "AAO_MEMORY_DIR", "AAO_SNAPSHOT_DIR"):
+        v = os.environ.get(env)
+        if v:
+            out.append(os.path.normpath(os.path.abspath(v)))
+    for key in ("data_dir", "memory_dir", "snapshot_dir"):
+        try:
+            v = config.pdir(key)
+            if v:
+                out.append(os.path.normpath(os.path.abspath(str(v))))
+        except Exception:  # noqa: BLE001
+            pass
+    # 常见的部署写法（随 paths 相对名默认拼到各部署根）
+    names = ("data", "memory", "snapshots")
+    for r in _deploy_roots():
+        for n in names:
+            out.append(os.path.normpath(os.path.abspath(os.path.join(r, n))))
+    seen = []
+    for d in out:
+        if d not in seen:
+            seen.append(d)
+    return seen[:40]
+
+
+def _esc(text):
+    return re.escape(text)
+
+
+def _root_alt():
+    """部署根目录的候选写法（绝对路径 / 反斜杠变体 / 常见 Linux 安装位置），供正则匹配。"""
+    parts = []
+    for r in _deploy_roots():
+        for s in (r, r.replace("\\", "/")):
+            if s not in parts:
+                parts.append(s)
+        # 常见默认安装位置，仅作补充候选（不影响自定义部署路径的匹配）
+        for cand in ("/opt/aoa", "/srv/aoa", "/opt/app/aoa"):
+            if cand not in parts:
+                parts.append(cand)
+    # 去重保序
+    out = []
+    for p in parts:
+        if p and p not in out:
+            out.append(p)
+    return out
+
+
+def _guard_rules():
+    """动态构造拦截/风险规则，读当前部署根目录与数据目录。"""
+    roots = _root_alt()
+    data_dirs = _data_dirs()
+    root_pat = "|".join(_esc(r) for r in roots)
+    data_pat = "|".join(_esc(d) for d in data_dirs)
+    # 另放宽：任意部署根下的 <root>/data|memory|snapshots（去掉绝对前缀后仍能拦住）
+    rel_data_pat = r"(?:[A-Za-z]:)?[\\/][^\s]*?[\\/](?:data|memory|snapshots)(?=\s|$|/|\\|\*)"
+    blocked = [
+        (r"(?:>{1,2}\s*|\|\s*tee\s+)['\"]?(?!/tmp/|/var/tmp/)(?:(?:" + root_pat + r")/)?(?:aoa/)?[\w./-]+\.(?:py|js|html|css|json|md)\b",
+         "直接写/改代码或配置请用 files.write/edit（带快照与语法校验）；临时脚本/数据请写到 /tmp/ 下"),
+        (r"\bsed\s+-i[^\n]*\b(?:aoa/)?[\w./-]+\.(?:py|js|html|css|json|md)\b",
+         "直接改代码或配置请用 files.write/edit（带快照与语法校验）"),
+        (r"\bpython3?\s+[^\n]*(?:open\s*\(\s*['\"](?!/tmp/|/var/tmp/)[^'\"]*\.(?:py|js|html|css|json|md)['\"]\s*,\s*['\"][wa]['\"]|write_text\s*\()",
+         "直接写/改代码或配置请用 files.write/edit（带快照与语法校验）"),
+        (r"\b(reboot|poweroff|halt|shutdown|init\s+[06])\b", "关机/重启主机"),
+        (r"\b(mkfs(\.[a-z0-9]+)?|fdisk|parted|wipefs|mkswap)\b", "磁盘格式化/分区"),
+        (r"\bdd\b[^\n]*\bof=/dev/", "dd 写设备"),
+        (r">\s*/dev/(sd|vd|nvme|hd|xvd)", "重定向写块设备"),
+        (r":\(\)\s*\{.*\};?\s*:", "fork 炸弹"),
+        (r"\b(rm\s+-[a-zA-Z]*r[a-zA-Z]*f?|rm\s+-[a-zA-Z]*f[a-zA-Z]*r)\s+(/(\s|$|\*)|" + data_pat + r"|" + rel_data_pat + r"|/etc(\s|$)|/root(\s|$)|/home(\s|$))(?:\s|$|\*)",
+         "递归删除关键目录"),
+        (r"\bsystemctl\s+(stop|restart|disable|mask|kill)\s+aoa(\.service)?\b", "停止/重启自身服务（请用 sys.restart）"),
+        (r"\b(killall|pkill)\s+.*python.*aoa", "杀死自身进程"),
+        (r">\s*/etc/(passwd|shadow|sudoers)", "破坏系统账号文件"),
+        (r"(?:^|[\s;&|(])(ssh|scp|sftp|telnet|rsync)\s", "远程登录/拷贝（请用 ssh.exec，受独立白名单与开关控制）"),
+    ]
+    risky = [
+        (r"\brm\s", "含 rm"), (r"\bsystemctl\s+(stop|restart|disable)", "改服务状态"),
+        (r"\bkill\b|\bpkill\b", "结束进程"), (r"\bchmod\s+-R\b|\bchown\s+-R\b", "递归改权限"),
+        (r"\bmv\s+/\b|\bcp\s+.*\s+/etc/", "移动/覆盖系统文件"), (r"\b(curl|wget)\b.*\|\s*(sh|bash)\b", "管道执行脚本"),
+        (r"\b>+\s*(?:" + root_pat + r")/(?!" + "data)", "覆盖部署目录文件"),
+    ]
+    return blocked, risky
+
+
+def _is_admin(ctx):
+    u = (ctx or {}).get("user") or {}
+    return str(u.get("scope") or (ctx or {}).get("scope") or "self") == "all"
+
+
+def _require_admin(ctx, what):
+    if not _is_admin(ctx):
+        raise HandError(f"仅管理员（数据范围 scope=all）可{what}")
+
+
+def _default_cwd():
+    v = str(config.get("hands.host.cwd") or "").strip()
+    if v:
+        return v
+    roots = config.get("hands.files.roots") or [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
+    return str(roots[0]) if roots else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _parse(args):
+    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    cmd = pick_any(d, "command", "cmd", "shell", "命令", "脚本") or ""
+    try:
+        timeout = int(float(pick_any(d, "timeout", "超时") or config.get("hands.host.exec_timeout") or 90))
+    except Exception:  # noqa: BLE001
+        timeout = 90
+    cwd = str(pick_any(d, "cwd", "dir", "目录") or _default_cwd())
+    return str(cmd).strip(), max(1, min(150, timeout)), cwd
+
+
+def _classify(cmd):
+    blocked, risky = _guard_rules()
+    for pat, why in blocked:
+        if re.search(pat, cmd, re.I):
+            raise HandError(f"命令被护栏拦截（{why}）：{cmd[:120]}")
+    hits = [why for pat, why in risky if re.search(pat, cmd, re.I)]
+    return hits
+
+
+def _run_exec(ctx, args):
+    _require_admin(ctx, "执行 shell 命令")
+    cmd, timeout, cwd = _parse(args)
+    if not cmd:
+        raise HandError('需要 command 参数，例如 {"command":"systemctl status ollama --no-pager"}')
+    if len(cmd) > 8000:
+        raise HandError("命令过长（>8000 字符）")
+    _classify(cmd)
+    t0 = time.time()
+    try:
+        if os.path.exists("/bin/bash"):
+            argv, use_shell = ["/bin/bash", "-lc", cmd], False
+        else:  # 本地 Windows 自测兼容
+            argv, use_shell = cmd, True
+        _run_kw = {}
+        _eu = str(config.get("hands.host.exec_user") or "").strip()
+        if _eu and hasattr(os, "geteuid") and os.geteuid() == 0:
+            _run_kw["user"] = _eu      # 降权执行（opt-in）：config.hands.host.exec_user（如 nobody）
+        r = subprocess.run(argv, cwd=cwd if os.path.isdir(cwd) else None, shell=use_shell,
+                           capture_output=True, text=True, errors="replace", timeout=timeout, **_run_kw)
+    except subprocess.TimeoutExpired:
+        raise HandError(f"命令超时（>{timeout}s）：{cmd[:120]}") from None
+    except FileNotFoundError as e:
+        raise HandError(f"命令无法执行：{e}") from None
+    out = (r.stdout or "").strip()
+    err = (r.stderr or "").strip()
+    try:
+        from .files import _redact_text
+        out = _redact_text(out)
+        err = _redact_text(err)
+    except Exception:  # noqa: BLE001
+        pass
+    limit = int(config.get("hands.host.max_output_chars") or 6000)
+    body = ""
+    if out:
+        body += out if len(out) <= limit else out[:limit] + f"\n…（输出截断，共 {len(out)} 字符）"
+    if err:
+        tail = err if len(err) <= 1500 else "…" + err[-1500:]
+        body += ("\n[stderr]\n" if body else "[stderr]\n") + tail
+    if not body:
+        body = "（无输出）"
+    el = round(time.time() - t0, 2)
+    return f"$ {cmd[:300]}\n[exit={r.returncode} · {el}s]\n{body}"
+
+
+def _run_restart(ctx, args):
+    _require_admin(ctx, "重启自身服务")
+    # 重启前预检：当前代码必须能导入、所有手能加载，否则拒绝登记重启（避免带病重启起不来）
+    try:
+        from .files import _import_check
+        ok, err = _import_check()
+        if not ok:
+            raise HandError(f"重启前预检失败（代码导入/插件加载不通过），已拒绝登记重启：{err[:400]}")
+    except HandError:
+        raise
+    except Exception:  # noqa: BLE001
+        pass
+    restart.request()
+    return "已登记重启：本轮答复写完后约 2 秒执行 systemctl restart aoa（新代码生效）。"
+
+
+def _preview_exec(ctx, args):
+    cmd, _, _ = _parse(args)
+    _classify(cmd)
+    return (f"在本机执行命令：{cmd[:200]}\n影响面：以 root 权限直接执行；输出会写入审计。",
+            "命令无法自动回滚；改文件类先 files 快照；危险命令程序已拦截。")
+
+
+register_action({
+    "id": "shell.exec", "label": "本机执行命令（shell）", "aliases": ["执行命令", "跑命令", "shell", "bash", "命令行", "终端"],
+    "hand": "host", "kind": "write", "risk": "high", "min_scope": "self", "admin_only": True,
+    "desc": "（仅管理员）在宿主机用 bash 执行任意命令并返回 stdout/stderr/exit（如 systemctl status、docker、ps、curl 本机端口、安装包）；默认 cwd=部署根目录（见运行环境块）；关机/格式化/删数据目录/停自身/远程 ssh 被拦截；直接写/改 .py/.js/.html/.css/.json/.md 会被拦截，请用 files.write/edit（带快照与语法校验）；停/重启自身请用 sys.restart",
+    "params": 'how 用 JSON：{"command":"systemctl status ollama --no-pager | head -20","timeout":60,"cwd":"<项目根>"}（timeout 可空）',
+    "preview": _preview_exec, "run": _run_exec,
+})
+register_action({
+    "id": "sys.restart", "label": "重启自身服务（让新代码生效）", "aliases": ["重启aoa", "重载代码", "重启自身", "reload", "应用新代码", "重启服务自身"],
+    "hand": "host", "kind": "write", "risk": "medium", "min_scope": "self", "admin_only": True,
+    "desc": "（仅管理员）登记在本轮答复完成后自动 systemctl restart aoa：files.write/files.edit 改完代码或 config.json 后调用，使改动生效；重启后刷新页面",
+    "params": "无需参数", "run": _run_restart,
+})

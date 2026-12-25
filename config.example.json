@@ -1,0 +1,159 @@
+{
+ "_doc": "配置项参考：核心默认 config.json 已可跑通（本地账号 admin/change-me，模型指向本机 Ollama）；下面这些是接入真实环境时按需填写/扩展的项。",
+ "模型": {
+  "云端OpenAI兼容": {
+   "llm.openai.base": "https://api.your-llm.com/v1",
+   "llm.openai.key": "sk-...",
+   "llm.openai.model": "your-model",
+   "llm.openai.timeout": 90
+  },
+  "本地Ollama或llama.cpp": {
+   "llm.openai.base": "http://127.0.0.1:11434/v1",
+   "llm.openai.key": "ollama",
+   "llm.openai.model": "qwen3.5:4b"
+  },
+  "_note": "AAO_LLM_KEY 环境变量可覆盖 key；think=false 时发送 chat_template_kwargs.enable_thinking=false（llama.cpp 生效，云端多数忽略）"
+ },
+ "登录": {
+  "本地账号": {
+   "auth.dev_bypass": true,
+   "auth.local_accounts": [
+    {
+     "user": "admin",
+     "password": "改成强密码",
+     "name": "管理员",
+     "scope": "all"
+    }
+   ]
+  },
+  "LDAP/AD": {
+   "auth.hosts": [
+    "ldap.example.com"
+   ],
+   "auth.port": 389,
+   "auth.domain": "example.com",
+   "auth.dn_style": "upn",
+   "auth.dev_bypass": false
+  },
+  "人员表": {
+   "org.people": [
+    {
+     "personId": "u001",
+     "name": "张三",
+     "dept": "信息部",
+     "job": "工程师",
+     "roles": "",
+     "status": "",
+     "jobNo": "zhangsan",
+     "email": "zhangsan@example.com"
+    }
+   ]
+  },
+  "_note": "org.people 用于权限(scope)推导与离职工具继承；不填时所有人 scope 默认 self，账号在 access.admins/account_overrides 里单独授权"
+ },
+ "权限": {
+  "admins": [
+   "admin"
+  ],
+  "account_overrides": {
+   "alice": "all"
+  },
+  "dept_overrides": {
+   "信息部": "dept"
+  },
+  "scope_rules": [
+   {
+    "if_job_any": [
+     "总监",
+     "经理"
+    ],
+    "scope": "dept",
+    "why": "中层管理"
+   }
+  ],
+  "_note": "scope: self 仅本人 / dept 本部门 / all 全公司；页面：personal/dept/company"
+ },
+ "审批与开关": {
+  "hands.write_execute_enabled": true,
+  "approval.dev_no_approval": true,
+  "_note": "试用可保持 true（写动作直改+快照+审计）；正式使用建议 approval.dev_no_approval=false（走审批单/二次确认）"
+ },
+ "后台自学习": {
+  "background.enabled": false,
+  "background.idle_gap_sec": 60,
+  "background.max_rounds": 4,
+  "_note": "会周期调用模型，有成本；需要时再开"
+ },
+ "可选能力": {
+  "shell.exec": {
+   "hands.host.exec_timeout": 30,
+   "hands.host.max_output_chars": 6000,
+   "_note": "本机命令执行；只给管理员/可信账号；有灾难命令拦截"
+  },
+  "ssh.exec": {
+   "hands.ssh.execute_enabled": false,
+   "hands.ssh.targets": [
+    "10.0.0.5"
+   ],
+   "hands.ssh.command_whitelist": [
+    "^uptime$"
+   ],
+   "_note": "默认 dry-run；开启需配白名单"
+  },
+  "信号探针": {
+   "hands.signals": {
+    "enabled": true,
+    "interval_sec": 90,
+    "disk_warn_pct": 85,
+    "mem_avail_warn_pct": 8,
+    "load_warn_factor": 1.5
+   }
+  },
+  "日志/进程": {
+   "hands.logs.units": [
+    "sshd",
+    "nginx"
+   ],
+   "hands.procs.watch_units": [
+    "nginx"
+   ],
+   "hands.procs.restart_whitelist": [
+    "nginx"
+   ]
+  },
+  "网络诊断": {
+   "hands.netdiag": {
+    "allowed_hosts": [
+     "127.0.0.1"
+    ],
+    "allowed_ports": [
+     22,
+     80,
+     443
+    ],
+    "allowed_domains": []
+   }
+  },
+  "MCP": {
+   "mcp.servers": {
+    "demo": {
+     "command": [
+      "python3",
+      "-m",
+      "http.server"
+     ],
+     "timeout": 20
+    }
+   }
+  },
+  "公网搜索": {
+   "hands.websearch": {
+    "engine": "https://www.bing.com/search?q="
+   }
+  }
+ },
+ "接入公司系统（自行作为插件实现）": {
+  "原则": "新能力只需在 aoa/hands/ 放一个 .py 用 register_action 注册；外部系统标记 external=True 只允许 kind=read（程序硬红线，不可绕过）；凭证只读环境变量或配置文件，不进 prompt/日志",
+  "示例": "aoa/hands/your_system.py：register_action({... 'with': 'your.client', ...})；数据源配置可放 config.datasources.your_system"
+ }
+}
