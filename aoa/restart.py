@@ -33,7 +33,7 @@ def _win_restart(delay=2.0):
     script = (
         "import time,os,subprocess,sys\n"
         "time.sleep(float(sys.argv[1]))\n"
-        "try://n"
+        "try:\n"
         "    subprocess.run(['taskkill','/PID',str(int(sys.argv[2])),'/F'], capture_output=True)\n"
         "except Exception: pass\n"
         "subprocess.Popen([sys.executable,'-m','aoa.server'], cwd=sys.argv[3], env=dict(os.environ),\n"

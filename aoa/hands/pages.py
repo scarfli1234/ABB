@@ -6,8 +6,10 @@
   （开发期 false = 低危直改，仍留痕 + 可回滚）。
 
 配置结构：{"style": {accent/bg/banner/subtitle/density},
+          "ui_flags": {任意开关键: true/false，已知 swipe_drawer/mobile_return_key/flow_timeline},
           "tabs": [{id,title}],
           "widgets": [{id,type,title,cols,position,...,items}]}
+交互开关（page.ui_flag）：所有"成熟产品做法"都允许一句话关掉，不锁死自适应。
 组件类型：kpi 指标卡 / bar 条形图 / line 折线图 / ring 环形进度 / note 便签文本 / links 工具链接。
 组件位置 position：
   main            聊天区上方概要面板（默认）
@@ -23,6 +25,11 @@ from . import register_action
 from .util import HandError, parse_args, pick_any
 
 PAGE_LABEL = {"personal": "个人页面", "dept": "部门页面", "company": "公司页面"}
+UI_FLAG_LABEL = {
+    "swipe_drawer": "手机右滑打开历史对话抽屉",
+    "mobile_return_key": "手机系统返回键收起抽屉",
+    "flow_timeline": "AI 回复流程线",
+}
 MAX_WIDGETS = 24
 MAX_TABS = 8
 MAX_ITEMS = 24
@@ -257,6 +264,12 @@ def _normalize(cfg):
     panels = _norm_panels(cfg.get("panels"), sub)
     fs = cfg.get("fullscreen") if isinstance(cfg.get("fullscreen"), dict) else None
     out = {"style": copy.deepcopy(style), "tabs": tabs, "panels": panels, "widgets": copy.deepcopy(widgets)}
+    raw_flags = cfg.get("ui_flags") if isinstance(cfg.get("ui_flags"), dict) else {}
+    # 已知开关有中文说明；新增交互开关开放键名，前端埋点后一句话即可关掉，不必改白名单
+    flags = {k: bool(v) for k, v in raw_flags.items()
+             if isinstance(k, str) and re.match(r"^[a-z][a-z0-9_]{1,39}$", k) and isinstance(v, (bool, int, float, str))}
+    if flags:
+        out["ui_flags"] = flags
     if fs and str(fs.get("url") or "").strip():
         out["fullscreen"] = {"url": str(fs.get("url")).strip()[:300], "title": str(fs.get("title") or "")[:40]}
     return out
@@ -709,6 +722,46 @@ def _run_style(ctx, args):
     return f"已更新{PAGE_LABEL[page]}（归属 {owner}）：{summary}。版本 rev={new_rev}，可 page.rollback 回滚。"
 
 
+def _flag_bool(v):
+    if isinstance(v, str):
+        s = v.strip().lower()
+        if s in ("0", "false", "off", "no", "关", "关闭", "不要", "禁用", "停", "disable"):
+            return False
+        if s in ("1", "true", "on", "yes", "开", "开启", "启用", "要", "enable", "默认"):
+            return True
+        raise HandError(f"交互开关只接受开/关（true/false），收到 {v!r}")
+    return bool(v)
+
+
+def _run_ui_flag(ctx, args):
+    """开关界面交互（手势 / 流程线等）。成熟做法是默认值，不是枷锁——用户随时一句话关掉。"""
+    args = parse_args(args)
+    if isinstance(args, dict) and len(args) == 1 and "how" in args:
+        args = parse_args(args.get("how"))
+    page, owner, cfg, rev = _ctx_load(ctx)
+    flags = dict(cfg.get("ui_flags") if isinstance(cfg.get("ui_flags"), dict) else {})
+    single = pick_any(args, "key", "flag", "开关", "项")
+    if single is not None:
+        kv = {str(single): pick_any(args, "value", "val", "开启", "启用", "值", "on", "enabled")}
+    else:
+        kv = {k: v for k, v in args.items()
+              if isinstance(k, str) and re.match(r"^[a-z][a-z0-9_]{1,39}$", str(k).lower())}
+    changed = []
+    for k, v in kv.items():
+        key = str(k).strip().lower().replace("-", "_")
+        if not re.match(r"^[a-z][a-z0-9_]{1,39}$", key):
+            continue
+        b = _flag_bool(v)
+        flags[key] = b
+        changed.append(f"{UI_FLAG_LABEL.get(key, key)}={'开' if b else '关'}")
+    if not changed:
+        raise HandError("需要开关键与布尔值，例如 {\"swipe_drawer\":false}，或 {\"key\":\"xxx\",\"value\":false}；"
+                        "已知开关：" + " / ".join(UI_FLAG_LABEL.keys()))
+    cfg["ui_flags"] = flags
+    new_rev = _save(ctx, page, owner, cfg, "交互开关：" + "，".join(changed))
+    return f"已更新{PAGE_LABEL[page]}（归属 {owner}）：{'，'.join(changed)}。版本 rev={new_rev}，可 page.rollback 回滚。"
+
+
 def _preview_style(ctx, args):
     args = parse_args(args)
     page, owner, cfg, _ = _ctx_load(ctx)
@@ -914,6 +967,7 @@ def _run_rollback(ctx, args):
     row = store.page_rev_get(page, owner, rv)
     if not row:
         raise HandError(f"未找到 rev={rv} 的历史版本")
+    store.page_mark_newest(page, owner, rev)
     new_rev = _save(ctx, page, owner, row["config"], f"回滚到 rev {rv}")
     return f"已将{PAGE_LABEL[page]}（归属 {owner}）回滚到 rev {rv} 的内容，记为 rev={new_rev}。"
 
@@ -1142,6 +1196,14 @@ register_action({
     "desc": "修改当前页面样式（美化）：主色/背景色/横幅标题/副标题/密度；个人页只影响自己，部门页仅部门负责人，公司页仅管理员（开发期低危直改）",
     "params": 'how 用 JSON：{"accent":"#3496b3","bg":"#f0f8f9","banner":"标题","subtitle":"副标题","density":"compact|normal"}（只需传要改的键，颜色必须 #RRGGBB）',
     "preview": _preview_style, "run": _run_style,
+})
+register_action({
+    "id": "page.ui_flag", "label": "开关界面交互（手势/流程线等）",
+    "aliases": ["交互开关", "关掉手势", "关闭侧滑", "不要侧滑", "开启侧滑", "ui_flag", "界面开关"],
+    "hand": "pages", "kind": "write", "risk": "low", "min_scope": "self",
+    "desc": "开关界面交互行为。成熟产品的默认交互不是枷锁，用户说不要就关掉：swipe_drawer(手机右滑开历史抽屉)/mobile_return_key(手机返回键收抽屉)/flow_timeline(AI 回复流程线)；也支持任意开放开关键（前端埋点后一句话即可关）",
+    "params": 'how 用 JSON：{"swipe_drawer":false} 或 {"key":"任意开关名","value":false}；true/false 或 开/关；留版本可 page.rollback',
+    "run": _run_ui_flag,
 })
 register_action({
     "id": "page.widget_add", "label": "页面新增组件/图表/工具", "aliases": ["加图表", "新增组件", "加组件", "加工具", "添加图表", "widget_add", "页面加卡片"],

@@ -248,18 +248,22 @@ def run_session_once(trigger="idle"):
 # ------------------------------------------------------------------ 常驻循环
 
 def _selfcheck_tick():
-    """自检调度：每 5 分钟跑一次 selfcheck（含自愈），坏了就修/回退。独立于学习开关。"""
+    """自检调度：按 self.check_policy 的策略跑 selfcheck（含自愈）。独立于学习开关。"""
     try:
         import time as _t
+        from . import selfcheck
+        pol = selfcheck.policy()
+        if not pol.get("enabled", True):
+            return
         now = _t.time()
         last = float(_SC_TS["ts"] or 0)
-        if now - last < 300:
+        if now - last < int(pol.get("interval_sec", 300)):
             return
         _SC_TS["ts"] = now
-        from . import selfcheck
-        # 单次偶发失败不立刻修：连续 2 次失败才带 repair
+        # 单次偶发失败不立刻修：连续 N 次失败才带 repair（N 与 auto_repair 均可一句话改）
         _fail = int(_SC_TS.get("fail_streak") or 0)
-        r = selfcheck.run(repair_mode=(_fail >= 1))
+        need_repair = bool(pol.get("auto_repair", True)) and (_fail + 1 >= int(pol.get("fail_streak", 2)))
+        r = selfcheck.run(repair_mode=need_repair)
         if r.get("ok"):
             _SC_TS["fail_streak"] = 0
         else:

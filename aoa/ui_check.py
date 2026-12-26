@@ -18,7 +18,7 @@ VIEWPORTS = [
     ("手机-360", 360, 780),
 ]
 SUBTABS = ["chat", "group", "tickets", "memory", "audit"]
-BASE = "http://127.0.0.1:8090"
+BASE = f"http://127.0.0.1:{config.get('server.port', 8090)}"
 
 
 def _data_dir():

@@ -125,5 +125,32 @@ class TestLessonDedup(unittest.TestCase):
             os.environ.pop("AAO_MEMORY_DIR", None)
 
 
+class TestHtmlCheckAdaptive(unittest.TestCase):
+    """自适应优先：关键 id 缺失/改名只警告，不触发自动回退 ui.py。"""
+
+    def test_missing_key_id_is_warning_not_issue(self):
+        import aoa.ui as _ui
+        orig = _ui.HTML
+        try:
+            _ui.HTML = orig.replace('id="setModal"', 'id="modelSettings"')
+            r = selfcheck._check_html()
+            self.assertTrue(r["ok"])
+            self.assertEqual(r["issues"], [])
+            self.assertTrue(any("setModal" in w for w in r["warnings"]))
+        finally:
+            _ui.HTML = orig
+
+    def test_unclosed_script_is_still_fatal(self):
+        import aoa.ui as _ui
+        orig = _ui.HTML
+        try:
+            _ui.HTML = orig.replace("</script>", "", 1)
+            r = selfcheck._check_html()
+            self.assertFalse(r["ok"])
+            self.assertTrue(r["issues"])
+        finally:
+            _ui.HTML = orig
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

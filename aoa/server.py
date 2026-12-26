@@ -10,7 +10,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import auth, background, cancel, chats, config, conv, core, federation, feedback, grouppage, hands, limits, memory, mytools, notices, pclink, prefs, preview, rbac, reminders, restart, setup, signals, store, tickets, ui
+from . import auth, background, cancel, chats, config, conv, core, federation, feedback, grouppage, hands, limits, memory, mytools, notices, pclink, prefs, preview, rbac, reminders, rescue, restart, setup, signals, store, tickets, ui
 
 ALLOWED_ASSETS = {"logo_w.png", "logo_b.png", "favicon.ico", "MiSans-Regular.ttf", "MiSans-Medium.ttf",
                   "icon-192.png", "icon-512.png"}
@@ -41,6 +41,7 @@ def _trace_of(result):
         "stop_reason": result.get("stop_reason") or "",
         "model": result.get("model"),
         "steps": result.get("steps") or [],
+        "flow": result.get("flow") or [],
         "changes": [
             {
                 "what": c.get("what"), "label": c.get("label"), "kind": c.get("kind"), "risk": c.get("risk"),
@@ -160,6 +161,11 @@ class Handler(BaseHTTPRequestHandler):
         qs = parse_qs(sp.query or "")
 
         # ---- public paths (no auth required) ----
+        # 恢复控制台（逃生舱）：固定路由，独立于 ui.py / page_configs / grpapps，主界面坏掉也能打开
+        if path in ("/rescue", "/rescue/"):
+            self._send(200, "text/html; charset=utf-8", rescue.RESCUE_HTML.encode("utf-8"),
+                       {"Cache-Control": "no-store"})
+            return
         if path.startswith("/uploads/"):
             fname = path[len("/uploads/"):]
             if "/" in fname or ".." in fname:
@@ -310,6 +316,13 @@ class Handler(BaseHTTPRequestHandler):
                                      "pc_link": bool(config.get("features.pc_link", False))}})
             return
 
+
+        if path == "/api/rescue/info":
+            u = self._require()
+            if not u:
+                return
+            self._json(rescue.rescue_info(u))
+            return
 
         u = self._require()
         if not u:
@@ -682,6 +695,19 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/logout":
             self._json({"ok": True}, headers={"Set-Cookie": f"{COOKIE}=; Path=/; HttpOnly; Max-Age=0"})
+            return
+
+        # ---- 恢复控制台（逃生舱）：不依赖主界面，纯程序恢复动作 ----
+        if path in ("/api/rescue/info", "/api/rescue/action"):
+            u = self._user()
+            if not u:
+                self._json({"ok": False, "message": "请先登录"}, 401)
+                return
+            if path.endswith("/info"):
+                self._json(rescue.rescue_info(u))
+                return
+            r = rescue.handle_action(body.get("act"), u)
+            self._json(r, 200 if r.get("ok") else 400)
             return
 
         # ---- PC 助手（凭 agent token，不用网页会话）----

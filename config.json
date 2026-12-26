@@ -1,8 +1,8 @@
 {
  "_doc": "AOA 去公司化核心 · 中性配置（无任何公司绑定）。先改 auth.local_accounts 密码与 auth.secret；模型填 llm.openai；要接外部系统/公司数据源时按 config.example.json 自行扩展。",
  "server": {
-  "host": "127.0.0.1",
-  "port": 8090,
+  "host": "0.0.0.0",
+  "port": 8913,
   "title": "ABB",
   "subtitle": "有界自主循环 · 分层文件记忆 · 安全护栏 · 三级授权"
  },
@@ -131,7 +131,7 @@
     22,
     80,
     443,
-    8090
+    8913
    ],
    "allowed_domains": []
   },

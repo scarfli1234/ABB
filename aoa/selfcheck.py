@@ -54,8 +54,8 @@ def _log(msg):
 # ------------------------------------------------------------------ 体检项
 
 def _check_html():
-    """页面体检：关键 id 唯一、script 闭合、内联 JS 语法（有 node 时）。"""
-    out = {"ok": True, "issues": []}
+    """页面体检：script 闭合、内联 JS 语法（致命）；关键 id 唯一仅提示（不锁死自适应改版）。"""
+    out = {"ok": True, "issues": [], "warnings": []}
     try:
         from . import ui as _ui
         html = _ui.HTML
@@ -66,8 +66,7 @@ def _check_html():
     for k in KEY_IDS:
         n = html.count(f'id="{k}"')
         if n != 1:
-            out["ok"] = False
-            out["issues"].append(f'关键元素 id="{k}" 出现 {n} 次（应为 1）：重复/缺失会导致登录后空白或功能失效')
+            out["warnings"].append(f'关键元素 id="{k}" 出现 {n} 次（原为 1）：可能是合法的自适应改版，不自动回退；页面空白时请手动核查或 files.revert')
     if html.count("<script") != html.count("</script>"):
         out["ok"] = False
         out["issues"].append("页面 <script> 数量与 </script> 不匹配（脚本被截断/未闭合）")
@@ -216,19 +215,34 @@ def _baseline_copy(rel):
     return dst if os.path.isfile(dst) else None
 
 
+def policy():
+    """自检策略覆盖层（data/selfcheck/policy.json，self.check_policy 一句话可改）。"""
+    try:
+        from .hands import selfcfg
+        return selfcfg.get_policy()
+    except Exception:  # noqa: BLE001
+        return {"enabled": True, "auto_repair": True, "interval_sec": 300, "fail_streak": 2,
+                "checks": {"html": True, "compile": True, "memory": True, "api": True}}
+
+
 def check(quick=False):
-    """跑全部检查，返回 {ok, issues, items}。"""
-    items = {
-        "html": _check_html(),
-        "compile": _check_compile(),
-        "memory": _check_memory(),
-        "api": _check_api(),
-    }
-    issues = []
+    """跑全部检查，返回 {ok, issues, items}；单项体检可按策略关掉。"""
+    enabled = policy().get("checks") or {}
+    runners = {"html": _check_html, "compile": _check_compile,
+               "memory": _check_memory, "api": _check_api}
+    items = {}
+    for k, fn in runners.items():
+        if enabled.get(k, True) is False:
+            items[k] = {"ok": True, "issues": [], "skipped": True}
+        else:
+            items[k] = fn()
+    issues, warnings = [], []
     for k, v in items.items():
         for it in v.get("issues") or []:
             issues.append(f"[{k}] {it}")
-    return {"ok": not issues, "issues": issues, "items": items, "ts": _now()}
+        for it in v.get("warnings") or []:
+            warnings.append(f"[{k}] {it}")
+    return {"ok": not issues, "issues": issues, "warnings": warnings, "items": items, "ts": _now()}
 
 
 # ------------------------------------------------------------------ 自愈

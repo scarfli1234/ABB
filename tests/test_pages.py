@@ -155,5 +155,31 @@ class TestJsSyntaxIssues(unittest.TestCase):
         self.assertFalse(hard, "字符串内的括号不应被判为不配对")
 
 
+class TestUiFlag(unittest.TestCase):
+    """交互开关：成熟默认不是枷锁，用户一句话可关；已知键有中文名，开放键也透传。"""
+
+    def test_normalize_keeps_valid_flags(self):
+        out = pages._normalize({"ui_flags": {"swipe_drawer": False, "flow_timeline": True,
+                                             "custom_gesture": False, "BAD KEY": True}})
+        self.assertEqual(out.get("ui_flags"), {"swipe_drawer": False, "flow_timeline": True,
+                                                "custom_gesture": False})
+
+    def test_flag_bool(self):
+        self.assertFalse(pages._flag_bool(False))
+        self.assertTrue(pages._flag_bool(True))
+        for v in (0, "false", "off", "关", "不要", "禁用"):
+            self.assertFalse(pages._flag_bool(v), v)
+        for v in (1, "true", "on", "开", "启用", "默认"):
+            self.assertTrue(pages._flag_bool(v), v)
+        with self.assertRaises(Exception):
+            pages._flag_bool("maybe")
+
+    def test_action_registered_low_risk(self):
+        from aoa.hands import resolve
+        act = resolve("page.ui_flag")
+        self.assertEqual(act["risk"], "low")
+        self.assertEqual(act["kind"], "write")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

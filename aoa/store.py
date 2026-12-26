@@ -400,6 +400,40 @@ def page_revs(page, owner, limit=20):
             c.close()
 
 
+def page_mark_newest(page, owner, rev):
+    """记录切回旧版之前的「新版」rev，供恢复控制台一键切回最新版。"""
+    fp = os.path.join(_data_dir(), "page_newest.json")
+    with _LOCK:
+        d = {}
+        if os.path.isfile(fp):
+            try:
+                with open(fp, encoding="utf-8") as f:
+                    d = json.load(f) or {}
+            except Exception:  # noqa: BLE001
+                d = {}
+        d[f"{page}:{owner}"] = {"rev": int(rev), "ts": _now()}
+        try:
+            tmp = fp + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, fp)
+        except OSError:
+            pass
+
+
+def page_newest(page, owner):
+    """取回退前记录的最新版 rev（没有则返回 0）。"""
+    fp = os.path.join(_data_dir(), "page_newest.json")
+    if not os.path.isfile(fp):
+        return 0
+    try:
+        with open(fp, encoding="utf-8") as f:
+            d = json.load(f) or {}
+        return int(d.get(f"{page}:{owner}", {}).get("rev") or 0)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def page_rev_get(page, owner, rev):
     with _LOCK:
         c = _conn()

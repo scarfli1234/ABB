@@ -12,7 +12,7 @@ import os
 import re
 import time
 
-from . import config, guard, hands, limits as limits_mod, llm, memory, protocol, rbac, restart, store, taskstate, tickets
+from . import config, guard, hands, impact, limits as limits_mod, llm, memory, protocol, rbac, restart, store, taskstate, tickets
 from .hands import util as hand_util
 from .core_prompt import *  # noqa: F401,F403  (提示词/文本判定从 core_prompt 回填，符号不变)
 
@@ -242,6 +242,25 @@ def _risk_of(action, ctx, args):
     return preset if preset in guard.RISK_ORDER else "high"
 
 
+def _impact_of(aid, action, args):
+    """写动作执行前推演影响面：只识别重大功能缺失/重大卡点，轻微改动不打扰。"""
+    old_t = new_t = None
+    if aid == "files.edit" and isinstance(args, dict):
+        try:
+            from .hands import files as _fh
+            p, _ = _fh._resolve(str(args.get("path") or args.get("file") or ""))
+            if os.path.isfile(p) and os.path.getsize(p) < 200000:
+                with open(p, "r", encoding="utf-8", errors="replace") as f:
+                    old_t = f.read()
+                o = args.get("old") or args.get("old_string") or args.get("find") or ""
+                n = args.get("new") or args.get("new_string") or args.get("replace") or ""
+                if o and str(o) in old_t:
+                    new_t = old_t.replace(str(o), str(n), 1)
+        except Exception:  # noqa: BLE001
+            old_t = new_t = None
+    return impact.analyze(aid, args, old_t, new_t)
+
+
 def _apply_change(action, args, user, page, decision, max_changes, emit, rnd=1, conv_id=""):
     """执行/建单一个改动，返回结果记录。传入的 how 会先做一次宽容归一（坏格式自动修补成 dict）。"""
     aid = action["id"]
@@ -288,6 +307,7 @@ def _apply_change(action, args, user, page, decision, max_changes, emit, rnd=1, 
     if eff_page != page:
         rec["target_page"] = eff_page
     ctx = {"user": user, "page": eff_page, "scope": user.get("scope", "self"), "conv_id": str(conv_id or "")}
+    rec["impact"] = _impact_of(aid, action, args) if action.get("kind") == "write" else None
 
     if action.get("admin_only") and str(user.get("scope") or "") != "all":
         rec.update(mode="rejected", status="error", error="该动作仅管理员（scope=all）可执行，程序拒绝")
@@ -348,6 +368,74 @@ def _summary_of_changes(results):
         else:
             out.append(f"- 动作 {r.get('what')} 失败/拒绝：{r.get('error')}")
     return "\n".join(out)
+
+
+def _flow_step_detail(r):
+    """把一次动作的执行结果压成一句人话，给前端流程线用。"""
+    out = str(r.get("output") or "").strip().replace("\n", " ")
+    if out:
+        for sep in ("；", ";", "。", " | "):
+            if sep in out:
+                out = out.split(sep, 1)[0]
+                break
+        return out[:90] + ("…" if len(out) > 90 else "")
+    return str(r.get("label") or r.get("what") or "")
+
+
+def _build_flow(result):
+    """从真实运行数据派生「一路往下」的流程线：思考 → 查阅 → 动作 → 结果。
+
+    不额外调用模型、不依赖模型输出格式；原始 steps/changes 仍完整保留供排障。
+    """
+    flow = []
+    j = str(result.get("first_judgement") or result.get("judgement") or "").strip()
+    j = re.sub(r"^need\s*=\s*\w+\s*[；;，,]\s*", "", j, flags=re.I)
+    j = re.sub(r"\s+", " ", j)
+    # 最后一轮的结论式判断（如「文件已成功写入…」）不是思考，避免和下面的动作节点重复
+    if j and not re.match(r"^(文件已|已写入|已成功|已完成|已修改|已保存|任务已)", j):
+        flow.append({"kind": "think", "title": "思考", "detail": j[:55] + ("…" if len(j) > 55 else "")})
+
+    _always = {"self", "map", "lessons"}
+    extra_reads = [k for k in (result.get("reads") or []) if k not in _always]
+    if extra_reads:
+        flow.append({"kind": "read", "title": "查阅", "detail": f"查阅记忆（{len(extra_reads)} 项）"})
+
+    changes = result.get("changes") or []
+    succeeded = {str(r.get("what")) for r in changes if r.get("status") == "executed"}
+    for r in changes:
+        st = r.get("status")
+        if st == "skipped":
+            continue
+        what = str(r.get("what") or "")
+        label = str(r.get("label") or what)
+        err = str(r.get("error") or "").strip().replace("\n", " ")
+        if st == "executed":
+            flow.append({"kind": "act", "title": "写入" if r.get("kind") == "write" else "执行",
+                         "detail": _flow_step_detail(r), "status": "ok"})
+        elif st == "ticket":
+            flow.append({"kind": "act", "title": "待确认",
+                         "detail": f"{label} · 已生成{tickets.noun()} #{r.get('ticket')}", "status": "pending"})
+        elif st == "error":
+            if what in succeeded:
+                continue
+            for sep in ("；", ";", "（允许", "允许："):
+                if sep in err:
+                    err = err.split(sep, 1)[0]
+                    break
+            err = err.strip("。，, ")
+            flow.append({"kind": "warn", "title": "受阻",
+                         "detail": (err[:50] + ("…" if len(err) > 50 else "")) if err else label, "status": "warn"})
+
+    reason = result.get("stop_reason") or ""
+    elapsed = result.get("elapsed")
+    if reason == "cancelled":
+        flow.append({"kind": "done", "title": "已停止", "detail": "按你的要求中止本轮", "status": "warn"})
+    elif reason in ("ticket", "pending_approval"):
+        flow.append({"kind": "done", "title": "待确认", "detail": "等待审批后继续", "status": "pending"})
+    else:
+        flow.append({"kind": "done", "title": "完成",
+                     "detail": f"用时 {elapsed} 秒" if elapsed else "本轮结束", "status": "ok"})
+    return flow[:8]
 
 
 def _cont_block(prev, verify_only):
@@ -478,6 +566,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                   "stop_reason": "cancelled", "model": "", "provider": "", "elapsed": round(time.time() - t0, 2),
                   "steps": steps + [{"stage": "停·取消", "detail": "用户已点停止，本轮未开始"}],
                   "ts": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+        _res_c["flow"] = _build_flow(_res_c)
         _emit(emit, "done", _res_c)
         return _res_c
     try:
@@ -566,6 +655,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
     lesson_all, todo_all = [], []
     final_answer = ""
     last_judgement = ""
+    first_judgement = ""
     last_need = "stop"
     fallback_any = False
     rounds = 0
@@ -581,6 +671,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
     writes_ok_list = []
     failed_list = []
     blocked_any = False
+    impact_alerts = []
 
     # ---------- 多轮自主：判断 → 改 → 回传 → 再判断 … ----------
     rounds = 0
@@ -721,6 +812,8 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
             need = "stop"
         last_need = need
         last_judgement = judgement or last_judgement
+        if rnd == 1 and judgement:
+            first_judgement = judgement
         step(f"判断·第{rnd}轮", f"need={need}；{judgement[:160]}")
         _emit(emit, "decision", {"need": need, "judgement": judgement,
                                  "risk_suggest": decision.get("risk_suggest", ""), "round": rnd})
@@ -855,6 +948,10 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
             dec["why"] = ch.get("why", "")
             rec = _apply_change(action, how, user, page, dec, max_changes, emit, rnd, conv_id=conv_id)
             round_results.append(rec)
+            _imp = rec.get("impact") or {}
+            if _imp.get("level") == "critical" and rec.get("status") in ("executed", "ticket"):
+                impact_alerts.append(_imp)
+                step(f"影响·第{rnd}轮", f"重大改动提醒：{_imp.get('title','')}（{rec.get('what')}）")
 
             if rec.get("status") == "executed":
                 if action["id"] in _READ_ACTIONS:
@@ -899,6 +996,10 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
             todo_all.append(td)
 
         obs_lines = [f"第{rnd}轮动作结果：", _summary_of_changes(round_results)]
+        for _r in round_results:
+            _imp = _r.get("impact") or {}
+            if _imp.get("level") == "critical" and _r.get("status") in ("executed", "ticket"):
+                obs_lines.append("[重大改动提醒·把下面这段 :::danger 警示原样带进最终 answer]\n" + _imp["text"])
         for r in round_results:
             if r.get("status") == "executed" and r.get("output"):
                 obs_lines.append(f"[{r['what']} 返回]\n{str(r['output'])[:tool_clip]}")
@@ -1020,6 +1121,16 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
             final_answer = (last_judgement or "") + ("\n\n" + _summary_of_changes(results) if results else "")
     if not final_answer:
         final_answer = last_judgement or ("本轮未产生有效结论，也未执行动作。")
+    # 重大改动提醒：程序兜底贴出，避免模型漏报（已含 :::danger 则不重复）
+    if impact_alerts and ":::danger" not in final_answer:
+        seen_titles = set()
+        blocks = []
+        for _imp in impact_alerts:
+            if _imp.get("title") in seen_titles:
+                continue
+            seen_titles.add(_imp.get("title"))
+            blocks.append(_imp["text"])
+        final_answer = final_answer.rstrip() + "\n\n" + "\n\n".join(blocks)
     if has_err_all and final_answer:
         errs_now = [r for r in results if r.get("status") == "error"]
         claims_ok = re.search(r"(已完成|已全部|全部完成|已生效|已修改|修改成功|写入成功|已修好)", final_answer)
@@ -1100,5 +1211,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
         "steps": steps,
         "ts": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
+    result["first_judgement"] = first_judgement
+    result["flow"] = _build_flow(result)
     _emit(emit, "done", result)
     return result

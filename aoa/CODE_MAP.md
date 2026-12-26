@@ -62,7 +62,7 @@
 - `files.read`（read / low）：读取部署根目录内的文本文件（只读；密钥/口令字段自动脱敏）。单次输出最多约 12000 字符（仅单次窗口，不限总量/位置）：超长会截断并返回 offset 续读提示，可改用 start_line/lines 或 offset/limit 任
 - `files.revert`（write / medium）：（仅管理员）把文件恢复为最近一次写前快照（或指定 to=<快照id>）；新建文件按新建标记回退=删除；.py 回退后导入校验失败自动保持原样；需 sys.restart 生效
 - `files.search`（read / low）：在部署根目录内按正则/关键词搜索文本文件并返回 文件:行号:内容（只读，最多 40 条）
-- `files.write`（write / high）：（仅管理员）整文件写入部署根目录下的代码或配置（如新增动作文件 aoa/hands/xxx.py、改 config.json）；写前自动快照，.py 做语法+导入校验失败自动还原；改完用 sys.restart 生效（本轮答复后重启）
+- `files.write`（write / high）：（仅管理员）整文件写入部署根目录下的代码或配置（含核心文件，如 core_prompt.py / guard.py / config.json；核心文件过语义护栏，只拦清空/砍废/删安全锚点/降级 stub）；写前自动快照，.py 做语法+导入校验失败自动还原；改完用 sys.restart 生效（本轮答复后重启）
 - `grp.goal_set`（write / low）：（群聊内）写入/更新本群的目标卡：who 给谁用 / what 这个群或页面要解决什么 / rules 口径与约束。群聊里做看板/工具/长期任务前必须先有群目标（程序实时注入上下文，长期有效）
 - `grp.history`（read / low）：（群聊内）读取本群最近的公开讨论消息（姓名：内容），用于整理纪要/汇总方案/做工具前核对讨论内容。
 - `grp.page`（read / low）：（群聊内）查看本群共享页签现状：有哪些页签、每页内容/组件摘要。建/改页签前先看一眼。
@@ -112,8 +112,13 @@
 - `remind.add`（write / low）：给当前账号设一个到点提醒（站内通知）：员工说「下午5点提醒我交周报」「30分钟后提醒我回电话」「每天9点提醒我看看审批单」时调用。when 可直接填员工原话（支持：N分钟后 / N小时后 / 今天17:30 / 下午5点 / 明天9点 / 
 - `remind.cancel`（write / low）：取消当前账号的一条待触发提醒（需要先 remind.list 拿编号）
 - `remind.list`（read / low）：列出当前账号还没触发的定时提醒（编号、时间、内容）
+- `self.check`（read / low）：（仅管理员）程序化自检；传 repair=true 自动回退坏文件到快照/基线并写教训
+- `self.check_policy`（write / low）：（仅管理员）一句话调整自检/自愈策略：enabled、auto_repair、interval_sec、fail_streak、checks.{html,compile,memory,api}、reset
+- `self.core_override`（write / danger）：（仅管理员）越线改核心文件：先出红色大警告与逐条后果，写前快照 + 完整备份 data/core_backup/，必须带 confirm="确认拆护栏" 等确认语才执行；validate=false 可跳过语法校验
+- `self.config_set`（write / medium）：（仅管理员）按点路径改 config.local.json / config.json 任意键（自动选生效的本地配置），写前快照 + JSON 校验 + 即时重载
 - `self.limits`（read / low）：查看当前模型能力（上下文窗口/输出上限）与自己当前生效的自主预算（轮次/每轮动作/观察窗口/读取截断/历史条数）、基线、覆盖值与程序硬上限
 - `self.limits_set`（write / medium）：在程序硬上限内临时调整 AOA 自己的自主预算（写覆盖层 data/limits_override.json，重启保持；不动 config.json）：max_rounds/hard_max_rounds/conv_max_rounds/group_max_rounds/（hard_max_rounds 是轮次总闸，可抬到 CAPS 上限 60）
+- `self.impact`（read / low）：（仅管理员）查自身模块依赖图，或推演「改某文件/配置/动作会引发什么后果」；只标重大功能缺失与重大卡点
 - `self.review`（read / low）：（仅管理员）查看空闲自省报告：近期做过什么、对话有什么、未完成任务、改进建议（只读）
 - `shell.exec`（write / high）：（仅管理员）在宿主机用 bash 执行任意命令并返回 stdout/stderr/exit（如 systemctl status、docker、ps、curl 本机端口、安装包）；默认 cwd=部署根目录（见运行环境块）；关机/格式化/删数
 - `signals.set`（write / medium）：（仅管理员）修改 config.json 的 hands.signals：enabled=true/false（彻底开关探针巡检）、interval_sec、disk_warn_pct、mem_avail_warn_pct、load_war

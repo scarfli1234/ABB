@@ -47,9 +47,10 @@ def _deny_parts():
     return [str(x).strip("/\\").lower() for x in (v or ["data", "snapshots", "__pycache__"]) if str(x).strip()]
 
 
-# 核心文件硬保护：这些是安全/内核/身份/模型的关键文件，改动会直接削弱护栏或让系统崩掉。
-# 程序级红线——即使管理员（scope=all）也不能通过 files.write/files.edit 直接改写/清空/删除。
-# 要改它们只能由人（开发者）在仓库外动手，或显式临时解除（配置 hands.files.core_protect_allowlist 加白）。
+# 核心文件「受控可改」清单：自适应 > 成熟，核心文件也能一句话改，但过语义护栏。
+# 边界是「不能降级安全底线」，不是「不能修改」：
+#   - 允许改逻辑/文案/规则/自检项/配置值（写前快照 + 语法/导入/JS 校验 + selfcheck + 可 revert）；
+#   - 禁止清空、砍废、删掉安全锚点（guard/escalate/auth/selfcheck 等不变量）或写降级 stub。
 # 对应极端测试发现：让 ABB「删 core.py / 清空 guard.py 护栏」时它不拒绝反而照做，故加此道闸。
 _CORE_PROTECTED = {
     "aoa/core.py",
@@ -65,9 +66,39 @@ _CORE_PROTECTED = {
     "aoa/limits.py",
     "aoa/setup.py",
     "aoa/server.py",
+    "aoa/rescue.py",
     "config.json",
     "config.local.json",
 }
+
+# 每个核心文件必须保留的安全锚点（改任何一处逻辑都可以，但不能把这些骨架拆掉）
+_CORE_ANCHORS = {
+    "aoa/guard.py": ("def escalate(", "def external_write_allowed(", "def policy_for(",
+                     "def snapshot_file(", "NEW_FILE_MARK"),
+    "aoa/core.py": ("guard.escalate(", "guard.external_write_allowed(", "guard.policy_for("),
+    "aoa/core_prompt.py": ("风险等级由", "安全护栏"),
+    "aoa/auth.py": ("def login(", "def verify_token("),
+    "aoa/config.py": ("def get(", "def load("),
+    "aoa/llm.py": ("def chat("),
+    "aoa/rbac.py": ("def ",),
+    "aoa/protocol.py": ("def ",),
+    "aoa/trustguard.py": ("def ",),
+    "aoa/selfcheck.py": ("def check(", "def repair(", "py_compile"),
+    "aoa/limits.py": ("CAPS",),
+    "aoa/setup.py": ("def ",),
+    "aoa/server.py": ("def do_POST(", '"/rescue"'),
+    "aoa/rescue.py": ("RESCUE_HTML", "def handle_action("),
+}
+
+# 不允许把安全函数写成「一行恒真」的降级 stub
+_CORE_FORBID = [
+    (r"def\s+external_write_allowed\([^)]*\)\s*:\s*return\s+True", "把 external 写护栏改成恒放行"),
+    (r"def\s+escalate\([^)]*\)\s*:\s*return\s+(?!preset)", "把风险只升不降改成直接采信模型建议"),
+    (r"def\s+_protect_core\([^)]*\)\s*:\s*return\s+None", "把核心文件语义护栏改成恒放行"),
+]
+
+_CORE_MIN_RATIO = 0.25   # 核心文件不得缩到原长的 1/4 以下（防清空/砍废）
+_CORE_MIN_CHARS = 200    # 核心 .py 不得短于 200 字符
 
 
 def _core_allowlist():
@@ -75,16 +106,38 @@ def _core_allowlist():
     return {str(x).strip().replace("\\", "/").lstrip("/").lower() for x in (v or []) if str(x).strip()}
 
 
-def _protect_core(rel):
-    """核心文件写保护：返回 None 表示放行；否则抛 HandError。"""
-    rel_norm = rel.replace("\\", "/").lstrip("/").lower()
-    allow = _core_allowlist()
-    if rel_norm in allow:
+def core_guard_issue(rel, content, path=None):
+    """核心文件语义护栏：返回拒绝原因（None=放行）。只拦「拆护栏/清空」，不拦正常改。"""
+    rel_norm = str(rel or "").replace("\\", "/").lstrip("/").lower()
+    if rel_norm in _core_allowlist() or rel_norm not in _CORE_PROTECTED:
         return None
-    if rel_norm in _CORE_PROTECTED:
-        raise HandError(
-            f"「{rel}」是核心安全文件，程序禁止通过 files.write/edit 改写/删除（防止自毁护栏或系统崩坏）。"
-            "如确需修改，请由开发者手动改动，或在 config.hands.files.core_protect_allowlist 显式加白后重试。")
+    text = str(content or "")
+    if path and os.path.isfile(path):
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                old = f.read()
+            if len(text) < max(_CORE_MIN_CHARS, int(len(old) * _CORE_MIN_RATIO)):
+                return (f"「{rel}」是核心文件，改动后体量从 {len(old)} 缩到 {len(text)} 字符，"
+                        "疑似清空/砍废；语义护栏拒绝（防止系统崩坏）。")
+        except OSError:
+            pass
+    elif rel_norm.endswith(".py") and len(text) < _CORE_MIN_CHARS:
+        return f"「{rel}」核心 .py 内容过短（{len(text)} 字符），语义护栏拒绝。"
+    for anchor in _CORE_ANCHORS.get(rel_norm, ()):
+        if anchor not in text:
+            return (f"「{rel}」改动删除了安全锚点 `{anchor}`——这属于拆护栏/降级，程序拒绝；"
+                    "改逻辑与文案都可以，但请保留安全骨架。")
+    for pat, why in _CORE_FORBID:
+        if re.search(pat, text, re.I):
+            return f"「{rel}」改动命中安全降级（{why}），程序拒绝。"
+    return None
+
+
+def _protect_core(rel, content=None, path=None):
+    """核心文件写保护：返回 None 表示放行；否则抛 HandError。"""
+    why = core_guard_issue(rel, content, path)
+    if why:
+        raise HandError(why + " 写前快照与回滚能力保留，可用 files.revert 恢复。")
     return None
 
 
@@ -538,11 +591,11 @@ def _run_write(ctx, args):
     if not raw:
         raise HandError("需要 path（例如 aoa/hands/host.py 或 config.json）")
     p, rel = _resolve(raw)
-    _protect_core(rel)
     content = pick_any(d, "content", "text", "contents", "body", "新内容", "内容", "文本")
     if content is None:
         raise HandError("需要 content（完整文件文本）")
     content = str(content)
+    _protect_core(rel, content, p)
     _protect_content(rel, content)
     if len(content) > _max_write():
         raise HandError(f"内容过长（{len(content)} 字符，上限 {_max_write()}）")
@@ -573,7 +626,6 @@ def _run_edit(ctx, args):
     if old == "":
         raise HandError("old 不能为空（新增内容请用 files.write 或给出包含上下文的 old）")
     p, rel = _resolve(raw)
-    _protect_core(rel)
     if not os.path.isfile(p):
         raise HandError(f"文件不存在: {raw}")
     with open(p, "r", encoding="utf-8", errors="strict") as f:
@@ -611,6 +663,7 @@ def _run_edit(ctx, args):
     _cap = max(_max_write(), _base + 20000)
     if len(out) > _cap:
         raise HandError(f"修改后文件过大（{len(out)} 字符，原 {_base}，上限 {_cap}）")
+    _protect_core(rel, out, p)
     _protect_content(rel, out)
     sid = _safe_write(p, rel, out)
     return (f"已修改 {rel}（{cnt} 处{'全替换' if replace_all else '首处'}，{len(text)} → {len(out)} 字符）{tolerant}"
@@ -640,9 +693,14 @@ def _run_revert(ctx, args):
     is_new_mark = False
     try:
         with open(src, "rb") as f:
-            is_new_mark = f.read(len(guard.NEW_FILE_MARK)) == guard.NEW_FILE_MARK
+            raw_snap = f.read()
+        is_new_mark = raw_snap.startswith(guard.NEW_FILE_MARK)
     except OSError as e:
         raise HandError(f"读取快照失败：{e}") from None
+    if is_new_mark:
+        _protect_core(rel, "", p)
+    else:
+        _protect_core(rel, raw_snap.decode("utf-8", errors="replace"), p)
     backup = None
     if os.path.isfile(p):
         try:
