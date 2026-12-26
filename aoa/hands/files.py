@@ -138,7 +138,11 @@ def _resolve(raw):
         raise HandError(f"路径不在允许的根目录内: {raw}（允许根：{', '.join(roots)}）")
     rel = os.path.relpath(p, root).replace("\\", "/")
     if rel != "." and rel.split("/")[0].lower() in _deny_parts():
-        raise HandError(f"该目录不允许读取（隐私/数据目录）: {rel.split('/')[0]}")
+        # 不只说「不许」，还指条明路：告诉模型合法写入位置，避免它换个动作又去写 data 反复试错。
+        _root = _roots()[0]
+        raise HandError(
+            f"该目录不允许读写（隐私/数据目录）: {rel.split('/')[0]}。"
+            f"请写到部署根目录下（如 assets/、docs/ 或根目录相对路径，即 {_root} 下），不要写到 data/、snapshots/ 等数据目录。")
     return p, rel
 
 
@@ -434,6 +438,7 @@ def _safe_write(p, rel, text):
     with open(tmp, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     ext = os.path.splitext(p)[1].lower()
+    base = os.path.basename(p)
     if ext == ".py":
         try:
             import py_compile
@@ -444,7 +449,7 @@ def _safe_write(p, rel, text):
             except OSError:
                 pass
             raise HandError(f"Python 语法校验失败，未写入：{e}") from None
-    elif os.path.basename(p) == "config.json":
+    elif ext == ".json":
         try:
             json.loads(text)
         except Exception as e:  # noqa: BLE001
@@ -452,7 +457,50 @@ def _safe_write(p, rel, text):
                 os.remove(tmp)
             except OSError:
                 pass
-            raise HandError(f"config.json 不是合法 JSON，未写入：{e}") from None
+            raise HandError(f"{base} 不是合法 JSON，未写入：{e}") from None
+    elif ext == ".js":
+        # 独立 .js：先自动修「单引号混入英文撇号」，再 node --check 校验（修不了的硬错误抛回）
+        from .pages import _fix_js_body
+        fixed_js, n = _fix_js_body(text)
+        if n:
+            with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+                f.write(fixed_js)
+        node = _node_bin()
+        if node:
+            import tempfile
+            fd, jtmp = tempfile.mkstemp(suffix=".js", prefix="aoa_js_")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(fixed_js)
+                r = subprocess.run([node, "--check", jtmp], capture_output=True, text=True, timeout=20)
+                if r.returncode != 0:
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+                    raise HandError(f"JS 语法校验失败，未写入：{(r.stderr or r.stdout or '').strip()[-600:]}") from None
+            finally:
+                try:
+                    os.remove(jtmp)
+                except OSError:
+                    pass
+    elif ext in (".html", ".htm"):
+        # HTML：复用 page.app_write 的「引号自动修复 + 硬错误抛回」兜底，修复后的内容落盘
+        from .pages import _fix_js_strings, _js_syntax_issues
+        fixed_html, n = _fix_js_strings(text)
+        for _m in re.finditer(r"<script[^>]*>(.*?)</script>", fixed_html, re.S | re.I):
+            _js = _m.group(1)
+            if _js.strip():
+                _iss, _hard = _js_syntax_issues(_js)
+                if _hard:
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+                    raise HandError("HTML 里的 <script> 有语法错误（会白屏）：\n" + "\n".join("- " + x for x in _iss)) from None
+        if n:
+            with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+                f.write(fixed_html)
 
     def _restore():
         try:

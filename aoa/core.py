@@ -871,7 +871,11 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                 round_write_attempt = True
                 wrote_attempt_any = True
             if rec.get("status") == "error":
-                failed_list.append(f"{action['id']} 失败")
+                # 记失败「原因」而不仅是「失败」，让模型下一轮知道为什么、怎么改（避免同一错误反复重试）。
+                _err = str(rec.get("error") or "").strip().replace("\n", " ")
+                _why = str(rec.get("why") or "").strip().replace("\n", " ")
+                _reason = (_err or _why or "未知原因")[:90]
+                failed_list.append(f"{action['id']} 失败：{_reason}")
         results.extend(round_results)
 
         if cancelled_mid:

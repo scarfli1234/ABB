@@ -1224,6 +1224,29 @@ def _run_app_write(ctx, args):
                         "请分块写：先 files.write 写骨架，再用 files.edit 补片段，或把内容拆成更小的多次 app_write。")
     if low.count("<script") > low.count("</script>"):
         raise HandError("html 里的 <script> 没有闭合（输出被截断）：本轮不写入，请拆小或改 files.write+files.edit。")
+    # 第一档兜底：自动修掉 JS 里「单引号字符串混入英文撇号」这类纯格式错误（don't/I'm/It's…）
+    #           程序直接补，不让模型为转义分心——这正是本次实测白屏（SyntaxError）的根因。
+    import re as _re
+    _orig_len = len(html)
+    html, _fixed = _fix_js_strings(html)
+    if _fixed:
+        _auto = f"已自动修复 {_fixed} 处 JS 引号转义（单引号台词里的英文撇号）"
+    else:
+        _auto = ""
+    # 第二档兜底：程序无法确定的硬语法错误 → 抛回给模型，带精确定位，而不是静默写坏文件
+    _hard_msgs = []
+    for _m in _re.finditer(r"<script[^>]*>(.*?)</script>", html, _re.S | _re.I):
+        _js = _m.group(1)
+        if _js.strip():
+            _iss, _hard = _js_syntax_issues(_js)
+            for _x in _iss:
+                _hard_msgs.append(_x)
+            if _hard:
+                # 有硬错误：不写入，抛回给模型自己改
+                raise HandError(
+                    "HTML 里的 <script> 有语法错误，会导致页面白屏，本轮未写入，请修复后重试：\n"
+                    + "\n".join("- " + x for x in _iss)
+                )
     import os
     fp = os.path.join(_apps_dir(), name + ".html")
     old = ""
@@ -1237,7 +1260,8 @@ def _run_app_write(ctx, args):
         f.write(html)
     warns = validate_html(html)
     tail = ("；体检提醒：" + "；".join(warns)) if warns else ""
-    return (f"自研整页已写入：assets/grpapps/{name}.html（{len(html)} 字符，旧版 {len(old)} 字符）{tail}。"
+    auto_tail = ("；" + _auto) if _auto else ""
+    return (f"自研整页已写入：assets/grpapps/{name}.html（{len(html)} 字符，旧版 {len(old)} 字符）{auto_tail}{tail}。"
             f"访问地址 /grpapp/{name}；要挂到当前页面用 page.widget_add {{\"type\":\"iframe\",\"url\":\"/grpapp/{name}\",\"title\":\"…\",\"height\":700}}。")
 
 
@@ -1335,6 +1359,216 @@ register_action({
     "preview": lambda ctx, args: ("退出全屏接管", "只改页面配置；可回滚"),
     "run": _run_fullscreen_off,
 })
+
+# ---------------------------------------------------------------- JS 引号兜底（程序自动修，别让模型耗在转义上）
+def _fix_js_strings(html):
+    """把 <script> 内「单引号字符串里混入未转义的英文撇号」自动转义掉。
+
+    这是模型写 NPC 台词/文案时最高频的格式错误（don't / I'm / It's / That's…），
+    会导致整个 <script> 语法错误 → 页面白屏。程序直接补，不让模型为转义分心。
+
+    只做「确定安全」的修复：在明确处于单引号字符串内的撇号前加反斜杠。
+    双引号字符串、注释、正则里的撇号不动。返回 (修复后 html, 修复处数)。
+    """
+    import re as _re
+    parts = []          # 每段 <script>...</script> 之外的文本原样保留
+    fixed = 0
+    pos = 0
+    for m in _re.finditer(r"<script[^>]*>(.*?)</script>", html, _re.S | _re.I):
+        parts.append(html[pos:m.start(1)])   # 前导 + <script ...> 开始标签之前的文本
+        # 注意：m.start(1) 是脚本内容起点，但我们还需把 <script ...> 标签本身也保留
+        # 重新切：标签 = html[m.start():m.start(1)]
+        parts[-1] = html[pos:m.start()] + html[m.start():m.start(1)]
+        body = m.group(1)
+        body, n = _fix_js_body(body)
+        fixed += n
+        parts.append(body)
+        parts.append("</script>")
+        pos = m.end()
+    parts.append(html[pos:])
+    return "".join(parts), fixed
+
+
+def _fix_js_body(js):
+    """对一段纯 JS 文本，把单引号字符串内的未转义撇号转义。返回 (新js, 修复数)。"""
+    out = []
+    i = 0
+    n = len(js)
+    fixed = 0
+    # 状态：quote=None 非字符串；quote=' 或 " 表示当前字符串及定界符；esc 是否刚转义
+    quote = None
+    esc = False
+    line = 1
+    while i < n:
+        ch = js[i]
+        if js[i] == "\n":
+            line += 1
+        if quote is None:
+            # 非字符串区：识别注释与字符串起点
+            if ch == "/" and i + 1 < n and js[i + 1] == "/":
+                # 行注释，跳到行尾
+                j = js.find("\n", i)
+                out.append(js[i:] if j < 0 else js[i:j])
+                if j < 0:
+                    break
+                out.append("\n")
+                i = j
+                line += 1
+                continue
+            if ch == "/" and i + 1 < n and js[i + 1] == "*":
+                # 块注释，跳到 */
+                j = js.find("*/", i + 2)
+                if j < 0:
+                    out.append(js[i:])
+                    break
+                out.append(js[i:j + 2])
+                i = j + 2
+                continue
+            if ch in ("'", '"'):
+                quote = ch
+                out.append(ch)
+                i += 1
+                continue
+            out.append(ch)
+            i += 1
+            continue
+        # 字符串区
+        if esc:
+            esc = False
+            i += 1
+            continue
+        if ch == "\\":
+            esc = True
+            i += 1
+            continue
+        if ch == quote:
+            # 单引号字符串内遇到 '：若后面紧跟标识符字符（字母/下划线/$），
+            # 说明这是英文撇号缩写（don't / I'm / It's / That's…），而非字符串结束——转义并继续。
+            if quote == "'" and i + 1 < n and (js[i + 1].isalpha() or js[i + 1] in "_$"):
+                out.append("\\'")   # 当前撇号转义后追加（此前尚未 append）
+                fixed += 1
+                i += 1
+                continue
+            out.append(ch)
+            quote = None
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out), fixed
+
+
+def _js_syntax_issues(js):
+    """对一段纯 JS 做确定性语法体检，返回 (issues, hard)。
+
+    - issues: 人类可读的问题描述（含大致行号）
+    - hard: True 表示存在「程序无法确定修复」的硬错误（如引号未闭合、括号不配对），
+            需要抛回给模型；False 表示只是提示性/风格问题。
+    """
+    issues = []
+    hard = False
+    # 1) 引号/字符串未闭合（块注释也查）
+    quote = None
+    esc = False
+    line = 1
+    i = 0
+    n = len(js)
+    in_block = False
+    while i < n:
+        ch = js[i]
+        if js[i] == "\n":
+            line += 1
+        if in_block:
+            if ch == "*" and i + 1 < n and js[i + 1] == "/":
+                in_block = False
+                i += 2
+                continue
+            i += 1
+            continue
+        if quote is not None:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and js[i + 1] == "/":
+            j = js.find("\n", i)
+            if j < 0:
+                break
+            i = j
+            line += 1
+            continue
+        if ch == "/" and i + 1 < n and js[i + 1] == "*":
+            in_block = True
+            i += 2
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+        i += 1
+    if quote is not None:
+        issues.append(f"JS 字符串用 {quote} 开头但未闭合（约第 {line} 行）——会语法错误、页面白屏")
+        hard = True
+    if in_block:
+        issues.append("块注释 /* 未闭合")
+        hard = True
+    # 2) 括号配对（跳过字符串/注释的粗略检查）
+    stack = []
+    pairs = {")": "(", "]": "[", "}": "{"}
+    quote = None
+    esc = False
+    line = 1
+    i = 0
+    in_block = False
+    while i < n:
+        ch = js[i]
+        if js[i] == "\n":
+            line += 1
+        if in_block:
+            if ch == "*" and i + 1 < n and js[i + 1] == "/":
+                in_block = False
+                i += 2
+                continue
+            i += 1
+            continue
+        if quote is not None:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and js[i + 1] == "/":
+            j = js.find("\n", i)
+            if j < 0:
+                break
+            i = j
+            line += 1
+            continue
+        if ch == "/" and i + 1 < n and js[i + 1] == "*":
+            in_block = True
+            i += 2
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+        elif ch in "([{":
+            stack.append((ch, line))
+        elif ch in ")]}":
+            if not stack or stack[-1][0] != pairs[ch]:
+                issues.append(f"括号不配对：第 {line} 行的 '{ch}' 无匹配的左括号")
+                hard = True
+                break
+            stack.pop()
+        i += 1
+    if stack:
+        issues.append(f"有 {len(stack)} 个未闭合的括号（首个在第 {stack[0][1]} 行）")
+        hard = True
+    return issues, hard
+
 
 # ---------------------------------------------------------------- 全页静态校验（page.app_write 写完自检）
 def validate_html(html):

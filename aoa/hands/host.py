@@ -188,6 +188,23 @@ def _classify(cmd):
     return hits
 
 
+def _flatten_multiline_py(cmd):
+    """把「多行 python -c "..." / python -c '...'」压成单行（换行→分号），
+    避免 Windows cmd.exe 把多行命令拆散导致静默失败（exit=0 却无输出）。
+    仅在整段命令确属『python -c 后跟跨行引号包裹的代码』时处理，其余原样返回。"""
+    if not cmd or "\n" not in cmd:
+        return cmd, False
+    m = re.match(r"^\s*(python3?|py)\s+(-c|--command)\s+([\"'])(.*)\3\s*$", cmd, re.S)
+    if not m:
+        return cmd, False
+    code = m.group(4)
+    if "\n" not in code:
+        return cmd, False
+    # 把代码里的换行压成 ; （保留字符串内的换行不受影响——用简单替换，够用）
+    flat = code.replace("\n", "; ").replace(";;", ";")
+    return f'{m.group(1)} -c {m.group(3)}{flat}{m.group(3)}', True
+
+
 def _run_exec(ctx, args):
     _require_admin(ctx, "执行 shell 命令")
     cmd, timeout, cwd = _parse(args)
@@ -197,17 +214,26 @@ def _run_exec(ctx, args):
         raise HandError("命令过长（>8000 字符）")
     _classify(cmd)
     t0 = time.time()
-    try:
+    def _run(c):
         if os.path.exists("/bin/bash"):
-            argv, use_shell = ["/bin/bash", "-lc", cmd], False
-        else:  # 本地 Windows 自测兼容
-            argv, use_shell = cmd, True
-        _run_kw = {}
-        _eu = str(config.get("hands.host.exec_user") or "").strip()
-        if _eu and hasattr(os, "geteuid") and os.geteuid() == 0:
-            _run_kw["user"] = _eu      # 降权执行（opt-in）：config.hands.host.exec_user（如 nobody）
-        r = subprocess.run(argv, cwd=cwd if os.path.isdir(cwd) else None, shell=use_shell,
-                           capture_output=True, text=True, errors="replace", timeout=timeout, **_run_kw)
+            return subprocess.run(["/bin/bash", "-lc", c], cwd=cwd if os.path.isdir(cwd) else None, shell=False,
+                                  capture_output=True, text=True, errors="replace", timeout=timeout, **_run_kw)
+        return subprocess.run(c, cwd=cwd if os.path.isdir(cwd) else None, shell=True,
+                              capture_output=True, text=True, errors="replace", timeout=timeout, **_run_kw)
+    _run_kw = {}
+    _eu = str(config.get("hands.host.exec_user") or "").strip()
+    if _eu and hasattr(os, "geteuid") and os.geteuid() == 0:
+        _run_kw["user"] = _eu      # 降权执行（opt-in）：config.hands.host.exec_user（如 nobody）
+    try:
+        r = _run(cmd)
+        # 兜底：exit=0 但 stdout/stderr 全空 → 极可能是 Windows 下多行命令被 cmd 拆散、静默失败。
+        # 若是多行 python -c，自动压成单行重试一次（程序兜住，模型无需改写法）。
+        if r.returncode == 0 and not (r.stdout or "").strip() and not (r.stderr or "").strip():
+            flat, ok = _flatten_multiline_py(cmd)
+            if ok and flat != cmd:
+                r2 = _run(flat)
+                r = r2
+                cmd = flat  # 记录实际执行的命令，回显给模型
     except subprocess.TimeoutExpired:
         raise HandError(f"命令超时（>{timeout}s）：{cmd[:120]}") from None
     except FileNotFoundError as e:
@@ -228,7 +254,12 @@ def _run_exec(ctx, args):
         tail = err if len(err) <= 1500 else "…" + err[-1500:]
         body += ("\n[stderr]\n" if body else "[stderr]\n") + tail
     if not body:
-        body = "（无输出）"
+        # exit=0 但确实没有任何输出：可能命令本就不输出（如写文件成功），也可能多行命令被拆散失败。
+        # 明确区分，别让模型误判「没做成」而反复重做。
+        if r.returncode == 0:
+            body = "（无输出，exit=0：命令已执行且未报错——写文件/静默成功的命令通常如此，按成功对待即可）"
+        else:
+            body = f"（无输出，exit={r.returncode}：命令失败但未产生 stderr，请检查命令本身）"
     el = round(time.time() - t0, 2)
     return f"$ {cmd[:300]}\n[exit={r.returncode} · {el}s]\n{body}"
 
