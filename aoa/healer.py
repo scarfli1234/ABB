@@ -268,7 +268,8 @@ def heal_plugin(app_name=None):
         if not os.path.isfile(fp):
             continue
         try:
-            txt = open(fp, encoding="utf-8", errors="replace").read()
+            with open(fp, encoding="utf-8", errors="replace") as f:
+                txt = f.read()
         except Exception:  # noqa: BLE001
             bad.append((n, "无法读取"))
             continue

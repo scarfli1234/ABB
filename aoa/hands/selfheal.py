@@ -90,7 +90,8 @@ def _run_app_health(ctx, args):
         if not os.path.isfile(fp):
             rows.append({"name": n, "ok": False, "issues": ["文件不存在"]})
             continue
-        txt = open(fp, encoding="utf-8", errors="replace").read()
+        with open(fp, encoding="utf-8", errors="replace") as f:
+            txt = f.read()
         low = txt.lower()
         issues = []
         if "<html" in low and "</html>" not in low:
