@@ -107,7 +107,7 @@ body.fs-on .topbar, body.fs-on .subbar, body.fs-on .chatpane, body.fs-on .body{o
 /* ---------- 对话 ---------- */
 .msgs{flex:1;overflow:auto;padding:20px 24px 8px;}
 .msg{display:flex;gap:10px;margin-bottom:16px;max-width:920px;}
-.msg .bubble{padding:11px 14px;border-radius:12px;font-size:13.5px;line-height:1.75;white-space:pre-wrap;word-break:break-word;}
+.msg .bubble{padding:11px 14px;border-radius:12px;font-size:13.5px;line-height:1.75;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;min-width:0;}
 .msg.user{flex-direction:row-reverse;margin-left:auto;}
 .msg.user .bubble{background:var(--brand);color:#fff;border-top-right-radius:4px;}
 .msg.bot .bubble{background:#fff;border:1px solid var(--line);border-top-left-radius:4px;}
@@ -500,7 +500,7 @@ body[data-density="compact"] .msg .bubble{padding:8px 11px;font-size:13px;line-h
 }
 /* ---------- 2026-12-25 移动端顶栏 / 代码块 / 气泡操作 ---------- */
 .msg .bubble .mdp{margin:0;}
-.msg .bubble .mdi{background:#eef5f7;padding:0 4px;border-radius:4px;font-family:Consolas,monospace;font-size:12.5px;}
+.msg .bubble .mdi{background:#eef5f7;padding:0 4px;border-radius:4px;font-family:Consolas,monospace;font-size:12.5px;word-break:break-all;overflow-wrap:anywhere;}
 .mdcb{position:relative;margin:8px 0;}
 .mdcb pre{margin:0;padding:12px 14px;background:#0f2b33;color:#e6f4f7;border-radius:10px;overflow-x:auto;font-size:12.5px;line-height:1.6;font-family:Consolas,"Courier New",monospace;white-space:pre;}
 .mdcopy{position:absolute;top:6px;right:8px;border:0;border-radius:6px;background:rgba(255,255,255,.14);color:#e6f4f7;font-size:11px;padding:2px 8px;cursor:pointer;}
@@ -625,7 +625,7 @@ body[data-density="compact"] .msg .bubble{padding:8px 11px;font-size:13px;line-h
 .gp-doc .mdt{border-collapse:collapse;font-size:12.5px;}
 .gp-doc .mdt th,.gp-doc .mdt td{border:1px solid #a9cdd8;padding:5px 8px;text-align:left;vertical-align:top;white-space:nowrap;}
 .gp-doc .mdt th{background:var(--brand-xl);font-weight:600;}
-.gp-doc .mdi{background:var(--brand-xl);padding:0 4px;border-radius:4px;font-family:Consolas,monospace;font-size:12.5px;}
+.gp-doc .mdi{background:var(--brand-xl);padding:0 4px;border-radius:4px;font-family:Consolas,monospace;font-size:12.5px;word-break:break-all;overflow-wrap:anywhere;}
 .gp-doc .mdlink{color:var(--brand-d);text-decoration:underline;word-break:break-all;}
 .gp-doc .mdcb{position:relative;margin:8px 0;}
 .gp-doc .mdcb pre{margin:0;padding:10px 12px;background:#0f2b33;color:#e6f4f7;border-radius:10px;overflow-x:auto;font-size:12.5px;line-height:1.6;font-family:Consolas,monospace;white-space:pre;}
