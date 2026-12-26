@@ -500,6 +500,66 @@ def _compute_budget(loop, caps, group_chat, study, conv_id, signal_text):
     }
 
 
+def _stop_should_push(*, results, answer0, judgement, task_text, guard_active, wrote_attempt_any, pushes, max_stop_pushes, rnd, max_rounds, changes):
+    """need=stop 时判断：是否该督促模型继续（而不是就此收尾）。
+    返回 (need_push, detail) —— detail 供调用方拼提示用；不修改任何外部状态。"""
+    writes_ok = any(r.get("status") in ("executed", "ticket") and r.get("kind") == "write"
+                    and r.get("what") != "sys.restart" for r in results)
+    errs = [r for r in results if r.get("status") == "error"]
+    ans_probe = (answer0 or judgement or "").strip()
+    suspicious = _looks_incomplete(ans_probe) or _looks_internal(ans_probe) or bool(_TOOL_XML_RE.search(answer0 or ""))
+    wants = _wants_action(task_text) and len(task_text) >= 8 and task_text not in ("你好", "hi", "hello", "在吗")
+    err_unexplained = bool(errs) and not re.search(r"(失败|错误|被拒|拒绝|未|无法|不能|没有|不可)", ans_probe)
+    blocker = _is_blocker(ans_probe)
+    premature = bool(guard_active and (not wrote_attempt_any) and (not blocker))
+    need_push = ((not writes_ok) and (suspicious or err_unexplained or premature or (wants and not ans_probe)))
+    want = bool((not changes) and need_push and not (guard_active and (not wrote_attempt_any) and blocker)
+                and pushes < max_stop_pushes and rnd < max_rounds)
+    return want, {"writes_ok": writes_ok, "errs": errs, "blocker": blocker}
+
+
+def _obs_block(round_results, rnd, tool_clip, last_trunc):
+    """把一轮动作结果拼成喂给下一轮的观察文本（固定格式，纯函数）。"""
+    obs_lines = [f"第{rnd}轮动作结果：", _summary_of_changes(round_results)]
+    for _r in round_results:
+        _imp = _r.get("impact") or {}
+        if _imp.get("level") == "critical" and _r.get("status") in ("executed", "ticket"):
+            obs_lines.append("[重大改动提醒·把下面这段 :::danger 警示原样带进最终 answer]\n" + _imp["text"])
+    for r in round_results:
+        if r.get("status") == "executed" and r.get("output"):
+            obs_lines.append(f"[{r['what']} 返回]\n{str(r['output'])[:tool_clip]}")
+        if r.get("status") == "error":
+            obs_lines.append(f"[{r.get('what')} 错误] {r.get('error')}")
+        if r.get("status") == "skipped":
+            obs_lines.append(f"[{r.get('what')} 跳过] {r.get('error')}")
+    if last_trunc:
+        obs_lines.append("系统提醒：上一轮模型输出达到长度上限被截断（finish=length），大段改动可能没写完；"
+                         "本轮拆小：一次只改 1 个文件/1-2 处 files.edit 小块，新建小文件才 files.write，不要整文件重写大文件。")
+    return "\n".join(obs_lines)
+
+
+def _filter_lesson_todo(lesson_all, todo_all, stop_reason, has_err_all, wrote_ok_all):
+    """lesson/todo 的过滤规则（纯函数）：有错不写；无成功写入时剔除「已完成」类断言；取消时不写。"""
+    lesson = "\n".join(lesson_all).strip()
+    if lesson and has_err_all:
+        lesson = ""
+    if lesson and not wrote_ok_all:
+        kept = [ln for ln in lesson.splitlines()
+                if not re.search(r"(已完成|已生效|已禁用|已注册|已修改|已写入|已成功)", ln)]
+        lesson = "\n".join(kept).strip()
+    todo = "\n".join(todo_all).strip()
+    if stop_reason == "cancelled":
+        lesson = ""
+        todo = ""
+    return lesson, todo
+
+
+def _has_write_ok(results):
+    """本轮是否有成功的写动作（排除 sys.restart）。"""
+    return any(r.get("status") in ("executed", "ticket") and r.get("kind") == "write"
+               and r.get("what") != "sys.restart" for r in results)
+
+
 def _catalog_lines(catalog):
     """把动作目录渲染成提示词里的文本行（两处调用点共用一份格式）。"""
     return [
@@ -867,17 +927,13 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                                  "risk_suggest": decision.get("risk_suggest", ""), "round": rnd})
 
         if need == "stop":
-            writes_ok = any(r.get("status") in ("executed", "ticket") and r.get("kind") == "write"
-                            and r.get("what") != "sys.restart" for r in results)
-            errs = [r for r in results if r.get("status") == "error"]
-            ans_probe = (answer0 or judgement or "").strip()
-            suspicious = _looks_incomplete(ans_probe) or _looks_internal(ans_probe) or bool(_TOOL_XML_RE.search(answer0 or ""))
-            wants = _wants_action(task_text) and len(task_text) >= 8 and task_text not in ("你好", "hi", "hello", "在吗")
-            err_unexplained = bool(errs) and not re.search(r"(失败|错误|被拒|拒绝|未|无法|不能|没有|不可)", ans_probe)
-            blocker = _is_blocker(ans_probe)
-            premature = bool(guard_active and (not wrote_attempt_any) and (not blocker))
-            need_push = ((not writes_ok) and (suspicious or err_unexplained or premature or (wants and not ans_probe)))
-            if (not changes) and need_push and not (guard_active and (not wrote_attempt_any) and blocker) and pushes < max_stop_pushes and rnd < max_rounds:
+            _push_want, _push_info = _stop_should_push(
+                results=results, answer0=answer0, judgement=judgement, task_text=task_text,
+                guard_active=guard_active, wrote_attempt_any=wrote_attempt_any, pushes=pushes,
+                max_stop_pushes=max_stop_pushes, rnd=rnd, max_rounds=max_rounds, changes=changes)
+            errs = _push_info["errs"]
+            blocker = _push_info["blocker"]
+            if _push_want:
                 pushes += 1
                 if guard_active and not wrote_attempt_any:
                     no_write_rounds += 1
@@ -1065,22 +1121,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
         if td and td not in todo_all:
             todo_all.append(td)
 
-        obs_lines = [f"第{rnd}轮动作结果：", _summary_of_changes(round_results)]
-        for _r in round_results:
-            _imp = _r.get("impact") or {}
-            if _imp.get("level") == "critical" and _r.get("status") in ("executed", "ticket"):
-                obs_lines.append("[重大改动提醒·把下面这段 :::danger 警示原样带进最终 answer]\n" + _imp["text"])
-        for r in round_results:
-            if r.get("status") == "executed" and r.get("output"):
-                obs_lines.append(f"[{r['what']} 返回]\n{str(r['output'])[:tool_clip]}")
-            if r.get("status") == "error":
-                obs_lines.append(f"[{r.get('what')} 错误] {r.get('error')}")
-            if r.get("status") == "skipped":
-                obs_lines.append(f"[{r.get('what')} 跳过] {r.get('error')}")
-        if last_trunc:
-            obs_lines.append("系统提醒：上一轮模型输出达到长度上限被截断（finish=length），大段改动可能没写完；"
-                             "本轮拆小：一次只改 1 个文件/1-2 处 files.edit 小块，新建小文件才 files.write，不要整文件重写大文件。")
-        observations.append("\n".join(obs_lines))
+        observations.append(_obs_block(round_results, rnd, tool_clip, last_trunc))
 
         if guard_active and phase_implement and blocked_rounds >= 2 and not wrote_attempt_any:
             stop_reason = "stalled_readonly"
@@ -1100,22 +1141,12 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
 
     # ---------- 记：lesson / todo 自动入分层记忆（写前先快照） ----------
     has_err_all = any(r.get("status") == "error" for r in results)
-    wrote_ok_all = any(r.get("status") in ("executed", "ticket") and r.get("kind") == "write"
-                       and r.get("what") != "sys.restart" for r in results)
-    lesson = "\n".join(lesson_all).strip()
-    if lesson and has_err_all:
-        lesson = ""
+    wrote_ok_all = _has_write_ok(results)
+    _had_lesson = "\n".join(lesson_all).strip()
+    lesson, todo = _filter_lesson_todo(lesson_all, todo_all, stop_reason, has_err_all, wrote_ok_all)
+    if _had_lesson and has_err_all:
         step("记·护栏", "本轮有动作失败：不自动把 lesson 写入记忆（避免未生效经验污染）")
-    if lesson and not wrote_ok_all:
-        kept = [ln for ln in lesson.splitlines()
-                if not re.search(r"(已完成|已生效|已禁用|已注册|已修改|已写入|已成功)", ln)]
-        lesson = "\n".join(kept).strip()
-    todo = "\n".join(todo_all).strip()
     memories = []
-    if lesson and stop_reason == "cancelled":
-        lesson = ""      # 用户主动中断：不把半截过程的 lesson 写进记忆
-    if todo and stop_reason == "cancelled":
-        todo = ""
     if lesson:
         name = "p7_global_lessons.md" if page in ("dept", "company") else f"p7_card_{memory.safe_obj(user.get('username'))}_lessons.md"
         r = memory.append(name, lesson, actor=user.get("username", ""))
