@@ -60,7 +60,8 @@ def policy_for(page, risk, kind="read", external=False, action_id=""):
     if external and not external_write_allowed({"external": True, "kind": kind}):
         return {"mode": "blocked", "approver_scope": None, "second_confirm": False}
     if kind == "read":
-        return {"mode": "direct", "approver_scope": None, "second_confirm": False}
+        # 读动作无需审批，也没有「免审批」一说；dev_bypass 置 None，避免审计误记成 false（false 语义是"审批未绕过"，会误导）
+        return {"mode": "direct", "approver_scope": None, "second_confirm": False, "dev_bypass": None}
     risk = risk if risk in _RANK else "high"
     if page not in ("personal", "dept", "company"):
         page = "personal"

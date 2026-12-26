@@ -276,7 +276,9 @@ def _apply_change(action, args, user, page, decision, max_changes, emit, rnd=1, 
                     user.get("scope", ""), "guard", preset, "guard.risk_downgrade_blocked",
                     f"动作 {aid}：模型建议 {decision.get('risk_suggest')} 低于预设 {preset}，已忽略", True)
     policy = guard.policy_for(eff_page, final_risk, action.get("kind", "read"), action_id=aid)
-    dev_bypass = bool(policy.get("dev_bypass"))
+    # dev_bypass 三态：True=开发期免审批直改；False=正常走审批策略；None=读动作（无需审批，无"绕过"一说）
+    _dev = policy.get("dev_bypass")
+    dev_bypass = _dev if _dev is None else bool(_dev)
     rec = {
         "what": aid, "label": action.get("label", aid), "kind": action.get("kind", "read"),
         "preset_risk": preset, "risk": final_risk, "escalated": escalated,
@@ -416,6 +418,16 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
     resume_explore = max(1, min(_caps["resume_explore_rounds"], int(loop.get("resume_explore_rounds", 2))))
     max_stop_pushes = max(0, min(_caps["max_stop_pushes"], int(loop.get("max_stop_pushes", 2))))
     decision_tokens = max(600, min(_caps["decision_max_tokens"], int(loop.get("decision_max_tokens", 2400))))
+    # 写大文件/整页内容时动态抬升单轮输出预算：这类任务的内容要作为参数塞进判断 JSON，
+    # 基线 2400 token 必然截断 → 「写→读回→发现截断→重写」死循环（极端测试实测）。
+    # 用关键词识别，避免简单问答无谓抬高（浪费慢生成）。
+    _big_write_hint = (
+        ("游戏" in signal_text or "整页" in signal_text or "小游戏" in signal_text or "3d" in signal_text.lower()
+         or "3D" in signal_text or "页面" in signal_text or "html" in signal_text.lower() or "HTML" in signal_text)
+        and any(k in signal_text for k in ("写", "做", "变", "生成", "创建", "改", "把", "整", "全屏", "app"))
+    )
+    if _big_write_hint:
+        decision_tokens = max(decision_tokens, min(_caps["decision_max_tokens"], 6000))
     obs_rounds = max(1, min(_caps["obs_rounds"], int(loop.get("obs_rounds", 2))))
     obs_max_chars = max(1500, min(_caps["obs_max_chars"], int(loop.get("obs_max_chars", 12000))))
     history_chars = max(120, min(_caps["history_chars"], int(loop.get("history_chars", 700))))

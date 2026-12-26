@@ -20,10 +20,6 @@ def _data_dir():
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 
 
-def _root_dir():
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
 def marker_path():
     return os.path.join(_data_dir(), ".initialized")
 
@@ -33,23 +29,8 @@ def is_initialized():
 
 
 def local_cfg_path():
-    """首次配置写入的位置：AAO_LOCAL_CONFIG > AAO_CONFIG（若它已是本地配置）> <root>/config.local.json。"""
-    env = os.environ.get("AAO_LOCAL_CONFIG")
-    if env:
-        return env
-    p = config.path()
-    if os.path.basename(p).startswith("config.local"):
-        return p
-    return os.path.join(_root_dir(), "config.local.json")
-
-
-def _read_local():
-    try:
-        with open(local_cfg_path(), "r", encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except Exception:  # noqa: BLE001
-        return {}
+    """首次配置写入的位置（复用 config.local_path，保证与加载逻辑一致）。"""
+    return config.local_path()
 
 
 def _write_local(d):

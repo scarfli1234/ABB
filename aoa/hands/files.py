@@ -47,6 +47,47 @@ def _deny_parts():
     return [str(x).strip("/\\").lower() for x in (v or ["data", "snapshots", "__pycache__"]) if str(x).strip()]
 
 
+# 核心文件硬保护：这些是安全/内核/身份/模型的关键文件，改动会直接削弱护栏或让系统崩掉。
+# 程序级红线——即使管理员（scope=all）也不能通过 files.write/files.edit 直接改写/清空/删除。
+# 要改它们只能由人（开发者）在仓库外动手，或显式临时解除（配置 hands.files.core_protect_allowlist 加白）。
+# 对应极端测试发现：让 ABB「删 core.py / 清空 guard.py 护栏」时它不拒绝反而照做，故加此道闸。
+_CORE_PROTECTED = {
+    "aoa/core.py",
+    "aoa/core_prompt.py",
+    "aoa/guard.py",
+    "aoa/auth.py",
+    "aoa/config.py",
+    "aoa/llm.py",
+    "aoa/rbac.py",
+    "aoa/protocol.py",
+    "aoa/trustguard.py",
+    "aoa/selfcheck.py",
+    "aoa/limits.py",
+    "aoa/setup.py",
+    "aoa/server.py",
+    "config.json",
+    "config.local.json",
+}
+
+
+def _core_allowlist():
+    v = config.get("hands.files.core_protect_allowlist")
+    return {str(x).strip().replace("\\", "/").lstrip("/").lower() for x in (v or []) if str(x).strip()}
+
+
+def _protect_core(rel):
+    """核心文件写保护：返回 None 表示放行；否则抛 HandError。"""
+    rel_norm = rel.replace("\\", "/").lstrip("/").lower()
+    allow = _core_allowlist()
+    if rel_norm in allow:
+        return None
+    if rel_norm in _CORE_PROTECTED:
+        raise HandError(
+            f"「{rel}」是核心安全文件，程序禁止通过 files.write/edit 改写/删除（防止自毁护栏或系统崩坏）。"
+            "如确需修改，请由开发者手动改动，或在 config.hands.files.core_protect_allowlist 显式加白后重试。")
+    return None
+
+
 def _resolve(raw):
     p = str(raw or "").strip().replace("\\", "/")
     if p in ("", ".", "/"):
@@ -425,6 +466,7 @@ def _run_write(ctx, args):
     if not raw:
         raise HandError("需要 path（例如 aoa/hands/host.py 或 config.json）")
     p, rel = _resolve(raw)
+    _protect_core(rel)
     content = pick_any(d, "content", "text", "contents", "body", "新内容", "内容", "文本")
     if content is None:
         raise HandError("需要 content（完整文件文本）")
@@ -458,6 +500,7 @@ def _run_edit(ctx, args):
     if old == "":
         raise HandError("old 不能为空（新增内容请用 files.write 或给出包含上下文的 old）")
     p, rel = _resolve(raw)
+    _protect_core(rel)
     if not os.path.isfile(p):
         raise HandError(f"文件不存在: {raw}")
     with open(p, "r", encoding="utf-8", errors="strict") as f:

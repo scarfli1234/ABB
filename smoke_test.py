@@ -18,6 +18,10 @@ os.environ["AAO_CONFIG"] = os.path.join(ROOT, "config.json")
 os.environ["AAO_DATA_DIR"] = os.path.join(tmp, "data")
 os.environ["AAO_MEMORY_DIR"] = os.path.join(tmp, "memory")
 os.environ["AAO_SNAPSHOT_DIR"] = os.path.join(tmp, "snapshots")
+# 隔离本地覆盖配置：自检只测 config.json 基准，不混入本机 config.local.json
+_blank_local = os.path.join(tmp, "blank_local.json")
+open(_blank_local, "w", encoding="utf-8").write("{}\n")
+os.environ["AAO_LOCAL_CONFIG"] = _blank_local
 
 PASS = FAIL = 0
 

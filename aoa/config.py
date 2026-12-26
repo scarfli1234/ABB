@@ -12,18 +12,65 @@ def path():
     return os.environ.get("AAO_CONFIG", DEFAULT_PATH)
 
 
+def _root_dir():
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def local_path():
+    """本地覆盖配置的路径：AAO_LOCAL_CONFIG > AAO_CONFIG（若它已是本地配置）> <root>/config.local.json。
+    这个文件由首次配置向导写入，含本机凭据与模型接口，不应提交到代码仓库。"""
+    env = os.environ.get("AAO_LOCAL_CONFIG")
+    if env:
+        return env
+    p = path()
+    if os.path.basename(p).startswith("config.local"):
+        return p
+    return os.path.join(_root_dir(), "config.local.json")
+
+
+def _deep_merge(base, override):
+    """递归合并：override 覆盖 base 的同名键；两者都是 dict 时逐键合并，其余以 override 为准。"""
+    if not isinstance(base, dict) or not isinstance(override, dict):
+        return override
+    out = dict(base)
+    for k, v in override.items():
+        if k in out and isinstance(out[k], dict) and isinstance(v, dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def _read_json(p):
+    with open(p, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
 def load(force=False):
     p = path()
+    lp = local_path()
     try:
         mtime = os.path.getmtime(p)
     except OSError:
         raise RuntimeError(f"配置文件不存在: {p}")
+    try:
+        lmtime = os.path.getmtime(lp)
+    except OSError:
+        lmtime = -1  # 无 local 配置
+    sig = (mtime, lmtime)
     with _LOCK:
-        if not force and _CACHE["data"] is not None and _CACHE["mtime"] == mtime:
+        if not force and _CACHE["data"] is not None and _CACHE["mtime"] == sig:
             return _CACHE["data"]
-        with open(p, "r", encoding="utf-8") as f:
-            raw = json.load(f)
-        _CACHE.update(mtime=mtime, data=raw)
+        raw = _read_json(p)
+        if lmtime >= 0:
+            # 本地覆盖配置（首次配置向导写入）深合并到 base 之上；local 优先。
+            try:
+                local = _read_json(lp)
+                if isinstance(local, dict):
+                    raw = _deep_merge(raw, local)
+            except Exception:  # noqa: BLE001
+                pass
+        _CACHE.update(mtime=sig, data=raw)
         return raw
 
 

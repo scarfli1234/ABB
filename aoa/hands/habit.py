@@ -7,7 +7,7 @@
 
 原则：这是「用着长出来」的记录，不预置任何默认；用户说了/纠正了才写。
 """
-from .. import guard, memory, prefs
+from .. import guard, memory
 from . import register_action
 from .util import HandError, clip, parse_args, pick_any
 
@@ -27,15 +27,6 @@ def _user(ctx):
 
 def _name(username):
     return HABIT_PREFIX + memory.safe_obj(username) + ".md"
-
-
-def _get_text(username):
-    if not username:
-        return ""
-    try:
-        return prefs.get(username) and ""  # noqa: B015  (prefs 不是这份文件)
-    except Exception:  # noqa: BLE001
-        return ""
 
 
 def get_habit(username):

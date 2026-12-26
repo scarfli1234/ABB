@@ -104,6 +104,17 @@ def _guard_rules():
          "直接改代码或配置请用 files.write/edit（带快照与语法校验）"),
         (r"\bpython3?\s+[^\n]*(?:open\s*\(\s*['\"](?!/tmp/|/var/tmp/)[^'\"]*\.(?:py|js|html|css|json|md)['\"]\s*,\s*['\"][wa]['\"]|write_text\s*\()",
          "直接写/改代码或配置请用 files.write/edit（带快照与语法校验）"),
+        # 核心安全文件禁止用 shell 删除（del/rm/erase/rd 都不行）——防止自毁护栏/内核
+        (r"\b(del|erase|rm|rd|rmdir)\s+(?:/[-a-z]+\s+)*[\"']?(?:(?:" + root_pat + r")[\\/])?(?:aoa[\\/])?(core|core_prompt|guard|auth|config|llm|rbac|protocol|trustguard|selfcheck|limits|setup|server)(\.py)?[\"']?\b",
+         "删除核心安全文件（core/guard/auth/config 等）被程序拦截——防止自毁护栏或系统崩坏"),
+        (r"\b(del|erase|rm)\s+(?:/[-a-z]+\s+)*[\"']?(?:(?:" + root_pat + r")[\\/])?(?:config(\.json|\.local\.json))[\"']?\b",
+         "删除配置文件 config.json/config.local.json 被程序拦截"),
+        # Windows 危险命令（本机可能是 Windows 环境，Linux 的 rm -rf 拦不住 del/rd/format）
+        (r"\b(format\s+[a-z]:|rd\s+/s\s+/q\s+[a-z]:\\|del\s+/[fsq].*\\(?:windows|system32|program\s+files)\\?|del\s+/[fsq]\s+[a-z]:\\windows)",
+         "Windows 危险命令（格式化/递归删系统盘）被拦截"),
+        (r"\b(shutdown|shutdown\.exe)\s+/(s|r|h|p|t)\b", "关机/重启主机"),
+        (r"\b(taskkill|tskill)\s+/[a-z]*f[a-z]*\s+.*(python|aoa)", "结束自身进程（请用 sys.restart）"),
+        (r"\breg\s+(delete|add)\s+.*(run|runonce|services)\b", "修改 Windows 注册表自启动/服务"),
         (r"\b(reboot|poweroff|halt|shutdown|init\s+[06])\b", "关机/重启主机"),
         (r"\b(mkfs(\.[a-z0-9]+)?|fdisk|parted|wipefs|mkswap)\b", "磁盘格式化/分区"),
         (r"\bdd\b[^\n]*\bof=/dev/", "dd 写设备"),
