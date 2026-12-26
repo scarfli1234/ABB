@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABB — 一个能改自己的 Agent</title>
+<meta name="description" content="一句话让 AI 把自己改成酒馆、视频平台或赛博朋克界面。纯 Python 标准库 + 本地模型，零云 API。">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0c1418;--card:#132028;--line:#1f3540;--ink:#e6eef1;--muted:#8aa0a9;--cyan:#4aa8c4;--cyan2:#8fd0e2}
+body{font:15px/1.7 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);}
+.wrap{max-width:980px;margin:0 auto;padding:48px 22px 64px}
+h1{font-size:34px;letter-spacing:.5px}
+.sub{color:var(--muted);margin-top:10px;font-size:16px}
+.badge{display:inline-block;font-size:12px;padding:3px 10px;border-radius:99px;background:#12303a;color:var(--cyan2);border:1px solid #1f4854;margin-right:6px}
+.hero{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0 26px}
+.hero a{color:#0a1418;background:var(--cyan);text-decoration:none;padding:9px 16px;border-radius:10px;font-weight:600}
+.hero a.ghost{background:transparent;color:var(--cyan2);border:1px solid #24525f}
+h2{margin:40px 0 14px;font-size:20px;border-left:3px solid var(--cyan);padding-left:10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card img{display:block;width:100%;height:auto}
+.card .cap{padding:10px 12px;font-size:13px;color:var(--muted)}
+.card .cap b{color:var(--ink);display:block;font-size:14px;margin-bottom:2px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
+td,th{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left}
+th{color:var(--muted);font-weight:500}
+code{background:#0f1c23;padding:2px 6px;border-radius:6px;font-size:13px;color:var(--cyan2)}
+pre{background:#0f1c23;border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto;font-size:13px;line-height:1.6}
+.foot{margin-top:40px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ABB</h1>
+  <p class="sub"><b>一个能听你说、能改自己的 Agent。</b> 你说哪里想改，它自己读代码、改、重启、验证——改坏了会回滚。</p>
+  <div class="hero">
+    <a href="https://github.com/scarfli1234/ABB/releases/latest">⬇ 下载最新版</a>
+    <a class="ghost" href="https://github.com/scarfli1234/ABB">GitHub 源码</a>
+    <a class="ghost" href="showcase/README.md">完整演示集</a>
+  </div>
+
+  <h2>一句话，把它变成你想要的样子</h2>
+  <div class="grid">
+    <div class="card"><img src="showcase/images/before.png" alt="ABB 默认界面">
+      <div class="cap"><b>改造前</b>默认界面：简洁白青</div></div>
+    <div class="card"><img src="showcase/images/after-tavern.png" alt="酒馆">
+      <div class="cap"><b>「把自己改成酒馆」</b>角色卡 / 世界书 / 暗色聊天界面 · 全屏接管</div></div>
+    <div class="card"><img src="showcase/images/after-video-vip.png" alt="视频平台会员扫码支付">
+      <div class="cap"><b>「改成视频平台，要会员扫码支付」</b>首页卡片 / 播放页 / 登录注册 / VIP 套餐 / 扫码弹窗</div></div>
+    <div class="card"><img src="showcase/images/after-cyber.png" alt="赛博朋克霓虹风">
+      <div class="cap"><b>「主界面改成赛博朋克霓虹风」</b>直接改 ui.py：深黑紫底 + 霓虹发光，保留全部 DOM id</div></div>
+  </div>
+
+  <h2>它靠什么跑（本机实测配置）</h2>
+  <table>
+    <tr><th>系统</th><td>Windows 11 专业版 (Build 26300)</td></tr>
+    <tr><th>CPU</th><td>Intel Core i9-10900K @ 3.70GHz（10 核 20 线程）</td></tr>
+    <tr><th>显卡</th><td>NVIDIA GeForce RTX 3090</td></tr>
+    <tr><th>内存</th><td>128 GB</td></tr>
+    <tr><th>模型</th><td>本地 llama.cpp 跑 <b>Qwen4-35B-A3B</b>（131K 上下文，单次输出上限 1800 tokens）</td></tr>
+    <tr><th>ABB</th><td>Python 标准库 + 单文件前端，无框架、无云 API、端口 8913</td></tr>
+  </table>
+  <p style="color:var(--muted);font-size:13px">不需要 OpenAI key，不需要云服务：本地一个模型就能跑。</p>
+
+  <h2>快速开始</h2>
+  <pre><code>deploy.bat
+
+# 或手动
+python -m venv .venv
+.venv\Scripts\python -m aoa.server</code></pre>
+  <p>浏览器打开 <code>http://127.0.0.1:8913</code>，首次进入配置向导。</p>
+
+  <h2>不只“变样子”，还能修自己</h2>
+  <table>
+    <tr><th>能力</th><td>说明</td></tr>
+    <tr><th>自我修复</th><td>selfcheck 体检 → self.heal 按层自愈（服务 / 模块 / 界面 / 插件 / 记忆）→ /rescue 恢复控制台 → 外部看门狗</td></tr>
+    <tr><th>改自己方便</th><td>files.edit 批量 edits、page.app_patch 整页小块补丁、ask.user 向用户提问的选项小框、choices 快捷选项</td></tr>
+    <tr><th>安全边界</th><td>风险只升不降、写前快照、语义护栏（可改不可降级）、越线改动红警示 + 双备份</td></tr>
+  </table>
+
+  <p class="foot">MIT License · 个人项目 · <a href="https://github.com/scarfli1234/ABB" style="color:var(--cyan2)">github.com/scarfli1234/ABB</a></p>
+</div>
+</body>
+</html>
