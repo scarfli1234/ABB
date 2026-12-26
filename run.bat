@@ -8,6 +8,6 @@ if not exist ".venv\Scripts\python.exe" (
   exit /b 1
 )
 
-echo ABB 启动中 ... 浏览器: http://127.0.0.1:8090
-start "" "http://127.0.0.1:8090"
+echo ABB 启动中 ... 浏览器: http://127.0.0.1:8913
+start "" "http://127.0.0.1:8913"
 ".venv\Scripts\python.exe" -m aoa.server
