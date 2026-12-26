@@ -142,6 +142,9 @@ def _looks_internal(t):
     raw = str(t or "")
     if re.search(r"tool_call|function_call|<\s*invoke|antml:", raw, re.I):
         return True
+    # 模型把系统喂给它的「动作执行结果」观察窗原样当答复吐回（实测 cyber2）
+    if re.search(r"(本轮动作执行结果|第\s*\d+\s*轮动作结果|动作执行情况：|动作\s+\S+\s+已执行)", raw):
+        return True
     t = _strip_tool_xml(raw)
     if not t:
         return True

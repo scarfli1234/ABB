@@ -1279,6 +1279,8 @@ def _run_app_write(ctx, args):
     html = str(html)
     if len(html) > APP_MAX_CHARS:
         raise HandError(f"html 过大（{len(html)} > {APP_MAX_CHARS} 字符）")
+    from .files import _check_proto_leak
+    _check_proto_leak(html, f"页面 {name}")
     # 完整性校验：输出被截断时（没有 </html> / </script> 未闭合）不许写，避免"半截页面"被当成写好了
     low = html.lower()
     if "<html" in low and "</html>" not in low:
@@ -1486,7 +1488,7 @@ def _fix_js_body(js):
                 out.append(js[i:j + 2])
                 i = j + 2
                 continue
-            if ch in ("'", '"'):
+            if ch in ("'", '"', "`"):
                 quote = ch
                 out.append(ch)
                 i += 1
@@ -1521,12 +1523,40 @@ def _fix_js_body(js):
 
 
 def _js_syntax_issues(js):
-    """对一段纯 JS 做确定性语法体检，返回 (issues, hard)。
+    """对一段纯 JS 做语法体检，返回 (issues, hard)。
 
-    - issues: 人类可读的问题描述（含大致行号）
-    - hard: True 表示存在「程序无法确定修复」的硬错误（如引号未闭合、括号不配对），
-            需要抛回给模型；False 表示只是提示性/风格问题。
+    node 可用时以 `node --check` 为准（与独立 .js 文件、.py 内嵌脚本校验统一），
+    避免手写词法扫描器把模板字符串 / 正则字面量误判成语法错——实测 video3 里
+    同一条误报把 files.edit 拒了 10 多次，38 轮没修好一行引号。
+    无 node 时才退回手写扫描器。
     """
+    import os as _os
+    import shutil as _shutil
+    import subprocess as _sp
+    import tempfile as _tf
+    node = _shutil.which("node") or _shutil.which("nodejs")
+    if node and (js or "").strip():
+        fd, tmp = _tf.mkstemp(suffix=".js", prefix="aoa_js_")
+        try:
+            with _os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(js)
+            try:
+                r = _sp.run([node, "--check", tmp], capture_output=True, text=True, timeout=20)
+            except Exception:  # noqa: BLE001
+                r = None
+            if r is not None:
+                if r.returncode == 0:
+                    return [], False
+                err = (r.stderr or r.stdout or "").strip().replace(tmp, "<script>")
+                lines = [ln.strip() for ln in err.splitlines() if ln.strip()]
+                msg = next((ln for ln in lines if "SyntaxError" in ln or "Error:" in ln), lines[-1] if lines else "JS 语法错误")
+                return [f"{msg[:220]} —— 会导致页面白屏，请按行号修正"], True
+        finally:
+            try:
+                _os.remove(tmp)
+            except OSError:
+                pass
+
     issues = []
     hard = False
     # 1) 引号/字符串未闭合（块注释也查）

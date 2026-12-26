@@ -483,8 +483,23 @@ def _js_check(p, rel):
     return True, ""
 
 
+_PROTO_LEAK_RE = re.compile(
+    r'("what"\s*:\s*"(?:files|shell|page|sys|self)\.[a-z_]+"\s*,\s*"why"\s*:'
+    r'|"\}\s*\}\s*\]\s*,\s*\{\s*"what"\s*:)')
+
+
+def _check_proto_leak(text, rel=""):
+    """检测输出被长度上限截断后，后续动作协议 JSON 混进代码内容（实测 video2 / cyber3）。"""
+    m = _PROTO_LEAK_RE.search(text or "")
+    if m:
+        ln = (text[:m.start()].count("\n") + 1) if text else 0
+        raise HandError(f"检测到输出截断后混入的动作协议片段（约第 {ln} 行），已拒绝写入 {rel}，"
+                        "避免把半截 JSON 写进源码。请拆小块重写，一次只改 1 处。")
+
+
 def _safe_write(p, rel, text):
     """快照 → 临时文件 → 校验 → 替换 → 导入校验；失败自动还原并抛错。返回快照 id。"""
+    _check_proto_leak(text, rel)
     existed = os.path.isfile(p)
     sid = guard.snapshot_file(p, new_file=not existed)
     tmp = p + ".aoa_tmp"

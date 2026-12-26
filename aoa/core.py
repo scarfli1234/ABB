@@ -667,7 +667,9 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
     wrote_attempt_any = False
     last_finish = ""
     last_trunc = False
-    read_cache = {"lines": {}, "chars": {}, "keys": {}, "dups": 0, "displays": []}
+    trunc_streak = 0
+    read_cache = {"lines": {}, "chars": {}, "keys": {}, "dups": 0, "displays": [],
+                  "edit_failed_paths": set(), "dup_streak": 0}
     writes_ok_list = []
     failed_list = []
     blocked_any = False
@@ -775,6 +777,28 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
             last_finish = str(res_b.get("finish") or "")
             last_trunc = (last_finish == "length")
             decision = protocol.tolerant_parse(res_b.get("content", ""))
+            if last_trunc:
+                # 输出撞到长度上限时，tolerant_parse 可能从半截 JSON 里「尽力」抽出半截动作参数，
+                # 甚至把后续的 {"what":"shell.exec"...} 混进 files.write 的 content（实测 video2/cyber3）。
+                # 这类参数一律作废，绝不落盘；强制下一轮拆小块。
+                trunc_streak += 1
+                step(f"护栏·第{rnd}轮", "输出达到长度上限（finish=length）→ 本轮动作全部作废，防止半截代码落盘")
+                store.audit(user.get("username", ""), user.get("name", ""), user.get("dept", ""), page,
+                            user.get("scope", ""), "guard", "low", "guard.trunc_blocked",
+                            f"第{rnd}轮 输出被截断，作废 {len(decision.get('changes') or [])} 项动作", False)
+                if trunc_streak >= 3:
+                    stop_reason = "output_truncated"
+                    final_answer = ("连续 3 次输出达到长度上限，为避免把半截代码写进文件，程序已中止本轮写入。"
+                                    "请把需求拆成更小的步骤逐条发我（例如「先写页面骨架」「再补登录弹窗」「最后补支付弹窗」），"
+                                    "或调大模型单次输出上限后再试。")
+                    break
+                observations.append(
+                    "系统（硬拦截）：上一轮输出达到长度上限被截断，本轮所有动作已被程序作废，未写入任何文件。"
+                    "不要把整页代码/大段脚本一次塞完：本轮只做 1 个 files.edit 小块（old/new 合计不超过 ~1200 字符），"
+                    "新建文件先 files.write 写骨架（含闭合 </html>），再用 files.edit 分块补齐；"
+                    "也不要在一次输出里继续写后续动作 JSON。")
+                continue
+            trunc_streak = 0
         except Exception as e:  # noqa: BLE001
             raise RuntimeError(f"模型调用失败（判断阶段第{rnd}轮）：{e}") from None
 
@@ -851,6 +875,17 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
             else:
                 stop_reason = "model_stop"
             final_answer = answer0 or judgement or ""
+            if _looks_internal(final_answer):
+                # 模型把内部动作汇报当成给用户的答复：换成真实结论，别把过程日志堆给用户
+                step(f"答复兜底·第{rnd}轮", "答复命中内部动作日志格式 → 改用结论式回答")
+                _clean = (judgement or last_judgement or "").strip()
+                if _clean and not _looks_internal(_clean):
+                    final_answer = _clean
+                else:
+                    _done_w = [r for r in results if r.get("status") == "executed" and r.get("kind") == "write"]
+                    final_answer = (f"已完成 {len(_done_w)} 项改动"
+                                    + ("（" + "、".join(str(r.get("what")) for r in _done_w[-5:]) + "）" if _done_w else "")
+                                    + "。刷新页面即可查看；若还有不对的地方，把具体现象发我继续改。")
             break
 
         # need == act
@@ -930,8 +965,24 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                 if action["id"] in _READ_ACTIONS:
                     dup = _dup_read(read_cache, action["id"], how, rnd)
                     if dup:
+                        # 防「读-改」死锁：files.edit 刚失败后，模型确实需要回看原文才能给准 old 片段；
+                        # 连续跳过 3 次也放行一次，避免护栏互相打架把自主循环锁死（实测 video3/cyber3）。
+                        _rp = _norm_path(hand_util.pick_any(_read_params(how), "path", "file", "文件", "路径") or "")
+                        read_cache["dup_streak"] = int(read_cache.get("dup_streak") or 0) + 1
+                        _exempt = (action["id"] == "files.read" and _rp in read_cache["edit_failed_paths"])
+                        if _exempt or read_cache["dup_streak"] >= 3:
+                            if action["id"] == "files.read":
+                                read_cache["edit_failed_paths"].discard(_rp)
+                            read_cache["dup_streak"] = 0
+                            step(f"护栏·第{rnd}轮", f"解除重复读拦截：{dup['label']}（{'edit 失败需核对原文' if _exempt else '连续跳过达 3 次'}）")
+                            store.audit(user.get("username", ""), user.get("name", ""), user.get("dept", ""), page,
+                                        user.get("scope", ""), "guard", "low", "guard.read_dup_exempt",
+                                        f"第{rnd}轮 放行核对读：{dup['label']}", False)
+                            dup = None
+                    if dup:
                         error = (f"重复读取已跳过：{dup['label']} 已在第{dup['prev_round']}轮读过且文件未改。"
-                                 "不要重复读同一范围；直接用已读内容改代码（files.edit/files.write）。")
+                                 "直接用已读内容改代码（files.edit/files.write）；若刚改失败需核对原文，"
+                                 "程序会在下一次读自动放行，不要反复换行号重试。")
                         rec = {"what": action["id"], "label": action.get("label", ""), "kind": "read",
                                "risk": action.get("risk", "low"), "mode": "skipped", "status": "skipped", "error": error,
                                "why": ch.get("why", ""), "how": how, "round": rnd}
@@ -954,6 +1005,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                 step(f"影响·第{rnd}轮", f"重大改动提醒：{_imp.get('title','')}（{rec.get('what')}）")
 
             if rec.get("status") == "executed":
+                read_cache["dup_streak"] = 0
                 if action["id"] in _READ_ACTIONS:
                     _remember_read(read_cache, action["id"], how, rnd)
                 if action.get("kind") == "write" and action["id"] != "sys.restart":
@@ -968,6 +1020,10 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                 round_write_attempt = True
                 wrote_attempt_any = True
             if rec.get("status") == "error":
+                if action["id"] == "files.edit":
+                    _ep = _norm_path(hand_util.pick_any(_read_params(how), "path", "file", "文件", "路径") or "")
+                    if _ep:
+                        read_cache["edit_failed_paths"].add(_ep)
                 # 记失败「原因」而不仅是「失败」，让模型下一轮知道为什么、怎么改（避免同一错误反复重试）。
                 _err = str(rec.get("error") or "").strip().replace("\n", " ")
                 _why = str(rec.get("why") or "").strip().replace("\n", " ")
@@ -1085,7 +1141,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
             final_answer = ("本轮有动作失败且没有任何成功写入，已取消自动重启（避免无效/带病重启）。\n"
                             + _summary_of_changes(results))
         elif len(final_answer) < 6:
-            head = "已登记重启：本轮答复写完后约 2 秒自动 systemctl restart aoa，让改动生效。"
+            head = f"已登记重启：本轮答复写完后{restart.how_text()}，让改动生效。"
             body = _summary_of_changes(results) if results else ""
             final_answer = head + ("\n" + body if body else "")
         if re.search(r"已登记重启|本轮答复写完后", final_answer) and "程序核对" not in final_answer:

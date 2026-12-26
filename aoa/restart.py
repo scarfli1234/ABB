@@ -3,10 +3,18 @@
 这样改完代码后：模型在当轮收尾并回复「已改完，正在重启生效」，随后
 ssh 里的 systemd-run 定时器（独立于 aoa cgroup）执行 systemctl restart aoa。
 """
+import os
 import subprocess
 import time
 
 _PENDING = False
+
+
+def how_text():
+    """按平台给出重启方式文案（避免 Windows 上仍说 systemctl restart aoa）。"""
+    if os.name == "nt":
+        return "约 2 秒后由独立进程自动重启 ABB 服务"
+    return "约 2 秒后自动 systemctl restart aoa"
 
 
 def request(_=None):
@@ -42,9 +50,17 @@ def _win_restart(delay=2.0):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     log = os.path.join(root, "_server.log")
     try:
-        subprocess.Popen([sys.executable, "-c", script, str(float(delay)), str(me), root, log],
-                         creationflags=0x00000008 if hasattr(subprocess, "DETACHED_PROCESS") else 0,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        args = [sys.executable, "-c", script, str(float(delay)), str(me), root, log]
+        kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # 脱离父进程控制台 + 独立进程组；能脱离 Job Object 时一并脱离，避免被工具托管的进程组连带杀掉
+        flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        if hasattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB"):
+            try:
+                subprocess.Popen(args, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw)
+                return True, "win-python-breakaway"
+            except OSError:
+                pass
+        subprocess.Popen(args, creationflags=flags, **kw)
         return True, "win-python"
     except Exception as e:  # noqa: BLE001
         return False, str(e)

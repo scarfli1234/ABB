@@ -277,7 +277,7 @@ def _run_restart(ctx, args):
     except Exception:  # noqa: BLE001
         pass
     restart.request()
-    return "已登记重启：本轮答复写完后约 2 秒执行 systemctl restart aoa（新代码生效）。"
+    return f"已登记重启：本轮答复写完后{restart.how_text()}（新代码生效）。"
 
 
 def _preview_exec(ctx, args):
@@ -297,6 +297,6 @@ register_action({
 register_action({
     "id": "sys.restart", "label": "重启自身服务（让新代码生效）", "aliases": ["重启aoa", "重载代码", "重启自身", "reload", "应用新代码", "重启服务自身"],
     "hand": "host", "kind": "write", "risk": "medium", "min_scope": "self", "admin_only": True,
-    "desc": "（仅管理员）登记在本轮答复完成后自动 systemctl restart aoa：files.write/files.edit 改完代码或 config.json 后调用，使改动生效；重启后刷新页面",
+    "desc": f"（仅管理员）登记在本轮答复完成后{restart.how_text()}：files.write/files.edit 改完代码或 config.json 后调用，使改动生效；重启后刷新页面",
     "params": "无需参数", "run": _run_restart,
 })
