@@ -1197,11 +1197,36 @@ register_action({
     "params": 'how 用 JSON：{"accent":"#3496b3","bg":"#f0f8f9","banner":"标题","subtitle":"副标题","density":"compact|normal"}（只需传要改的键，颜色必须 #RRGGBB）',
     "preview": _preview_style, "run": _run_style,
 })
+def _run_page_choices(ctx, args):
+    """一句话开/关「助手快捷选项按钮」：写入页面配置 ui_flags.choices。"""
+    args = parse_args(args)
+    want = pick_any(args, "enabled", "on", "value", "val", "开", "开启", "开关", "要不要")
+    if want is None:
+        want = args.get("choices", args.get("choice", args.get("选项", True)))
+    v = _flag_bool(want)
+    page, owner, cfg, _ = _ctx_load(ctx)
+    flags = cfg.get("ui_flags") if isinstance(cfg.get("ui_flags"), dict) else {}
+    flags["choices"] = v
+    cfg["ui_flags"] = flags
+    new_rev = _save(ctx, page, owner, cfg, f"{'开启' if v else '关闭'}回复快捷选项按钮")
+    return (f"已{'开启' if v else '关闭'}助手的快捷选项按钮（回复里会出现可点击的小选项，点了就等于发送那句话）。"
+            f"版本 rev={new_rev}；需要再改说一声即可。")
+
+
+register_action({
+    "id": "page.choices", "label": "开关助手快捷选项按钮",
+    "aliases": ["快捷选项", "按钮选项", "选项按钮", "不要按钮", "关掉选项", "page.choices", "choices"],
+    "hand": "pages", "kind": "write", "risk": "low", "min_scope": "self", "admin_only": True,
+    "desc": "（仅管理员）一句话开/关助手的快捷选项按钮（用户说「不要那些按钮/别给我选项」→ 关；说「给我选项/多给几个」→ 开）；写页面配置 ui_flags.choices",
+    "params": 'how 用 JSON：{"enabled":true} 或 {"enabled":false}',
+    "preview": lambda ctx, args: ("开关助手快捷选项按钮（页面配置 ui_flags.choices）", "page.rollback 可回滚"),
+    "run": _run_page_choices,
+})
 register_action({
     "id": "page.ui_flag", "label": "开关界面交互（手势/流程线等）",
     "aliases": ["交互开关", "关掉手势", "关闭侧滑", "不要侧滑", "开启侧滑", "ui_flag", "界面开关"],
     "hand": "pages", "kind": "write", "risk": "low", "min_scope": "self",
-    "desc": "开关界面交互行为。成熟产品的默认交互不是枷锁，用户说不要就关掉：swipe_drawer(手机右滑开历史抽屉)/mobile_return_key(手机返回键收抽屉)/flow_timeline(AI 回复流程线)；也支持任意开放开关键（前端埋点后一句话即可关）",
+    "desc": "开关界面交互行为。成熟产品的默认交互不是枷锁，用户说不要就关掉：swipe_drawer(手机右滑开历史抽屉)/mobile_return_key(手机返回键收抽屉)/flow_timeline(AI 回复流程线)/choices(助手快捷选项按钮)；也支持任意开放开关键（前端埋点后一句话即可关）",
     "params": 'how 用 JSON：{"swipe_drawer":false} 或 {"key":"任意开关名","value":false}；true/false 或 开/关；留版本可 page.rollback',
     "run": _run_ui_flag,
 })

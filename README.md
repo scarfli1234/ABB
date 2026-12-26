@@ -184,6 +184,7 @@ ABB 有一张自身模块依赖图（`aoa/impact.py`，可用 `self.impact` 查�
 ABB 改自己时最容易翻车的是「一次输出塞不下整页」→ 截断。为此给了两条更省 token 的通道：
 
 - **`files.edit` 支持批量 edits**：`{"path":"...","edits":[{"old":"原文","new":"新片段"}, ...]}` 一次改多处、只拍一次快照、只做一次语法/导入校验；单块 `{old,new}` 用法不变。替换引擎抽成 `_apply_edits/. _find_match`（含空白容差与定位提示），任何一块失败整批不落盘。
+- **快捷选项按钮（choices）**：助手停下来时可在回复 JSON 顶层给 `choices`（3~5 条短句，≤18 字），前端渲染成可点的小按钮/列表，点一下就等于发送那句话；**不填就不显示**。用户说「不要这些按钮/别给我选项」→ 动作 `page.choices {"enabled":false}`（或 `page.ui_flag {"choices":false}`）关掉；说「要/多给几个/改一下」→ 再开或按他意思调整。整个对话里的每条回复都会把 choices 随消息存下（历史里也显示）。
 - **`page.app_patch`（新）**：对自研整页 `assets/grpapps/<name>.html` 做小块补丁——`edits` 多处替换 / `{old,new}` 单处 / `append` 追加到 `</body>` 前；改完自动做截断检查、`<script>` 闭合检查与内联 JS 语法校验（不过就不写），并拍写前快照。改自研页时优先用它，别动辄 `page.app_write` 整页重写。
 
 ## 展示

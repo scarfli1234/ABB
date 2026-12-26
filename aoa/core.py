@@ -741,7 +741,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
 
     results = []
     observations = []
-    lesson_all, todo_all = [], []
+    lesson_all, todo_all, choices_all = [], [], []
     final_answer = ""
     last_judgement = ""
     first_judgement = ""
@@ -887,6 +887,14 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
             raise RuntimeError(f"模型调用失败（判断阶段第{rnd}轮）：{e}") from None
 
         need = str(decision.get("need") or "").strip().lower()
+        _ch_raw = decision.get("choices")
+        if isinstance(_ch_raw, list):
+            for _c in _ch_raw:
+                _cs = str(_c or "").strip()
+                if _cs and _cs not in choices_all:
+                    choices_all.append(_cs[:40])
+                if len(choices_all) >= 8:
+                    break
         judgement = _sanitize_answer(decision.get("judgement", ""))
         answer0 = _sanitize_answer(decision.get("answer", ""))
         fallback_any = bool(decision.get("fallback"))
@@ -1313,6 +1321,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
         "ts": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
     result["first_judgement"] = first_judgement
+    result["choices"] = list(dict.fromkeys(choices_all))[:8]
     result["flow"] = _build_flow(result)
     _emit(emit, "done", result)
     return result

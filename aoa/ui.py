@@ -775,6 +775,13 @@ body.display-mode .subbar{justify-content:flex-end;}
 .mdalert{border:1.5px solid var(--bad);background:rgba(185,28,28,.09);color:var(--bad);
   border-radius:10px;padding:10px 12px;margin:8px 0;font-size:13px;line-height:1.65;font-weight:600;}
 .mda-t{font-size:13.5px;font-weight:800;letter-spacing:.3px;margin-bottom:4px;}
+/* 助手可生成的快捷选项/列表 chip（来自 reply.choices 或答复里的 ```choices 围栏） */
+.mchoices{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 2px;}
+.mchoices .chip{font-size:12.5px;padding:5px 12px;border-radius:16px;border:1px solid var(--line);
+  background:var(--white);color:var(--ink);cursor:pointer;line-height:1.5;}
+.mchoices .chip:hover{border-color:var(--brand);color:var(--brand-d);background:var(--brand-xl);}
+.mchoices.used .chip{opacity:.45;pointer-events:none;}
+.mchoices .mch-h{width:100%;font-size:11.5px;color:var(--ink-3);margin-bottom:1px;}
 @media (prefers-color-scheme: dark){
   :root{--brand:#4aa8c4;--brand-d:#8fd0e2;--brand-l:#17323c;--brand-xl:#102229;
         --ink:#e3edf0;--ink-2:#a8bac1;--ink-3:#7c9198;--line:#243740;--white:#16252d;--ok:#6fcf8f;--warn:#e0a33a;--bad:#f08a8a;}
@@ -1102,6 +1109,12 @@ function copyText(t){
     document.body.appendChild(ta); ta.select(); var ok=document.execCommand('copy'); document.body.removeChild(ta); return ok;
   }catch(e){ return false; }
 }
+function _choicesHtml(lines){
+  const items=(lines||[]).map(function(t){ return String(t||'').trim(); }).filter(Boolean).slice(0,12);
+  if(!items.length) return '';
+  return '<div class="mchoices">'+items.map(function(t){ return '<button type="button" class="chip mch">'+esc(t)+'</button>'; }).join('')+'</div>';
+}
+function _choicesFromText(s){ return _choicesHtml(String(s||'').split(/\r?\n/)); }
 function mdLite(s){
   const lines=String(s==null?'':s).replace(/\r\n/g,'\n').split('\n');
   function inline(t){
@@ -1116,15 +1129,18 @@ function mdLite(s){
     x=x.replace(/\u0001(\d+)\u0001/g,function(m,i){ return ph[Number(i)]||''; });
     return x;
   }
-  const out=[]; let para=[]; let inCode=false; let codeBuf=[]; let inAlert=false; let alertBuf=[];
+  const out=[]; let para=[]; let inCode=false; let codeBuf=[]; let inAlert=false; let alertBuf=[]; let inChoices=false;
   function flushPara(){ if(para.length){ out.push('<div class="mdp">'+para.map(inline).join('<br>')+'</div>'); para=[]; } }
   function splitRow(r){ return r.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(function(c){ return c.trim(); }); }
   function isSep(r){ const t=String(r||'').trim(); return t.length>=3 && /^[\s|:-]+$/.test(t) && t.indexOf('-')>=0 && t.indexOf('|')>=0; }
   for(let i=0;i<lines.length;i++){
     const ln=lines[i];
     if(/^\s*```/.test(ln)){
-      if(!inCode){ flushPara(); inCode=true; codeBuf=[]; }
-      else { inCode=false; out.push('<div class="mdcb"><button class="mdcopy" type="button">复制</button><pre><code>'+esc(codeBuf.join('\n'))+'</code></pre></div>'); }
+      if(!inCode){ flushPara(); inCode=true; codeBuf=[]; inChoices=/^\s*```\s*choices\s*$/i.test(ln); }
+      else { inCode=false;
+        if(inChoices){ out.push(_choicesHtml(codeBuf)); inChoices=false; codeBuf=[]; }
+        else { out.push('<div class="mdcb"><button class="mdcopy" type="button">复制</button><pre><code>'+esc(codeBuf.join('\n'))+'</code></pre></div>'); }
+      }
       continue;
     }
     if(inCode){ codeBuf.push(ln); continue; }
@@ -1157,7 +1173,10 @@ function mdLite(s){
   }
   flushPara();
   if(inAlert && alertBuf.length){ out.push('<div class="mdalert"><div class="mda-t">⚠ 高危操作警告</div>'+alertBuf.map(inline).join('<br>')+'</div>'); }
-  if(inCode && codeBuf.length){ out.push('<div class="mdcb"><button class="mdcopy" type="button">复制</button><pre><code>'+esc(codeBuf.join('\n'))+'</code></pre></div>'); }
+  if(inCode && codeBuf.length){
+    if(inChoices){ out.push(_choicesHtml(codeBuf)); }
+    else { out.push('<div class="mdcb"><button class="mdcopy" type="button">复制</button><pre><code>'+esc(codeBuf.join('\n'))+'</code></pre></div>'); }
+  }
   return out.join('');
 }
 /* 把 content 渲染进 txt：识别 [img:url] / [file:url|名|大小] 文件卡片，其余按 Markdown 轻渲染（历史消息/最终回答都用它） */
@@ -1364,6 +1383,7 @@ async function loadPageCfg(){
     PAGECFG = r.config || {style:{},widgets:[],tabs:[],panels:[]};
   }catch(e){ PAGECFG = {style:{},widgets:[],tabs:[],panels:[]}; }
   UI_FLAGS = (PAGECFG && PAGECFG.ui_flags) || {};
+  window.__CHOICES_OFF = !!(UI_FLAGS && UI_FLAGS.choices === false);
   applyStyle(PAGECFG.style||{});
   renderPanels();
   applyFullscreen(PAGECFG);
@@ -2233,12 +2253,18 @@ function renderSideStatic(){
   renderPanels();
 }
 function renderQuick(){
-  // 新对话不显示欢迎语与快捷提示（用户要求）：返回 null，调用方则不插入任何占位内容
-  return null;
+  if(window.__CHOICES_OFF) return null;
+  const box=document.createElement('div'); box.className='mchoices';
+  const items=['看下我能做什么','帮我改个东西','查一下系统状态','你有什么建议'];
+  items.forEach(function(t){
+    const b=document.createElement('button'); b.type='button'; b.className='chip mch'; b.textContent=t;
+    box.appendChild(b);
+  });
+  return box;
 }
 
 /* ---------------- 对话 ---------------- */
-function addMsg(role, content, trace){
+function addMsg(role, content, trace, choices){
   const box=$('#msgs');
   const el=document.createElement('div'); el.className='msg '+(role==='user'?'user':'bot');
   const ava=document.createElement('div'); ava.className='ava'; ava.textContent = role==='user' ? (ME.name||'我').slice(0,1) : 'A';
@@ -2273,6 +2299,10 @@ function addMsg(role, content, trace){
     ops.appendChild(cp);
     bub.appendChild(ops);
   }
+  if(role!=='user' && Array.isArray(choices) && choices.length && !window.__CHOICES_OFF){
+    const ch=_choicesHtml(choices);
+    if(ch){ const d=document.createElement('div'); d.innerHTML=ch; bub.appendChild(d.firstChild); }
+  }
   if(trace && IS_ADMIN) bub.appendChild(renderTrace(trace));
   el.appendChild(ava); el.appendChild(bub); box.appendChild(el);
   box.scrollTop = box.scrollHeight;
@@ -2292,6 +2322,14 @@ function uploadFile(file){
     reader.readAsDataURL(file);
   });
 }
+document.addEventListener('click',function(e){
+  const t=e.target&&e.target.closest?e.target.closest('.mchoices .chip'):null;
+  if(!t) return;
+  const box=t.closest('.mchoices'); if(box) box.classList.add('used');
+  const inp=document.getElementById('inp');
+  if(inp){ inp.value=t.textContent||''; }
+  if(typeof send==='function' && !BUSY) send(false);
+});
 document.addEventListener('DOMContentLoaded',function(){
   const inp=document.getElementById('inp');
   const sendBtn=document.getElementById('sendBtn');
@@ -2495,7 +2533,7 @@ async function loadHistory(){
     const ms=r.messages||[];
     // 只有还没有历史消息时才显示欢迎/示例问题；有历史时不要把它顶在对话最上面
     if(!ms.length){ const qw=renderQuick(); if(qw) box.appendChild(qw); }
-    ms.forEach(m=>{ const o=addMsg(m.role==='user'?'user':'assistant', m.content, m.role==='user'?null:(m.meta&&m.meta.trace)); if(m.role!=='user'){ setAssistantHtml(o.txt, m.content); if(m.fb) o.el.setAttribute('data-fb', String(m.fb)); } });
+    ms.forEach(m=>{ const o=addMsg(m.role==='user'?'user':'assistant', m.content, m.role==='user'?null:(m.meta&&m.meta.trace), m.role==='user'?null:(m.choices||(m.meta&&m.meta.choices))); if(m.role!=='user'){ setAssistantHtml(o.txt, m.content); if(m.fb) o.el.setAttribute('data-fb', String(m.fb)); } });
     const _lus=ms.filter(function(m){ return m.role==='user'; });
     LAST_USER_TEXT = _lus.length ? (_lus[_lus.length-1].content||'') : '';
   }catch(e){ const qw=renderQuick(); if(qw) box.appendChild(qw); }
@@ -2686,6 +2724,10 @@ async function send(retry){
     if(pendingTrace){
       tr=Object.assign({}, tr, pendingTrace);
       await typeWrite(bot, pendingTrace.answer || pendingTrace.judgement || '（无回复）');
+      if(Array.isArray(pendingTrace.choices) && pendingTrace.choices.length && !window.__CHOICES_OFF){
+        const ch=_choicesHtml(pendingTrace.choices);
+        if(ch){ const d=document.createElement('div'); d.innerHTML=ch; bot.bub.appendChild(d.firstChild); }
+      }
       refreshTrace();
       await Promise.all([loadPageCfg(), loadTickets(), loadSignals(), loadMemorySide(), loadAudit()]);
     } else if(!bot.txt.textContent || bot.txt.textContent==='正在看…'){

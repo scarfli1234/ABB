@@ -56,6 +56,7 @@ def _trace_of(result):
         "model": result.get("model"),
         "steps": result.get("steps") or [],
         "flow": result.get("flow") or [],
+        "choices": result.get("choices") or [],
         "changes": [
             {
                 "what": c.get("what"), "label": c.get("label"), "kind": c.get("kind"), "risk": c.get("risk"),
@@ -514,6 +515,9 @@ class Handler(BaseHTTPRequestHandler):
             msgs = []
             for m in ms:
                 item = {"role": m["role"], "content": m["content"], "ts": m["ts"], "meta": m.get("meta") or {}}
+                _ch = (item["meta"] or {}).get("choices")
+                if _ch:
+                    item["choices"] = _ch
                 if m["role"] == "assistant":
                     try:
                         item["fb"] = feedback.rating_for(uname, ch["id"], m["content"])
