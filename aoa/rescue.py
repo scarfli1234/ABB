@@ -58,6 +58,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
   <button data-act="revert_ui">恢复界面代码</button>
   <button data-act="reset_page">恢复默认页面</button>
   <button data-act="selfcheck_repair">自检并修复</button>
+  <button data-act="self_heal">一键自我修复</button>
   <button data-act="version_latest">切回最新版本</button>
   <span class="info" id="status">正在读取状态…</span>
 </div>
@@ -220,5 +221,23 @@ def handle_action(act, user):
         return {"ok": bool(r.get("ok")),
                 "message": ("自检通过" if r.get("ok") else "自检仍有问题：" + "; ".join(r.get("issues") or [])[:200])
                            + ("；已自动回退坏文件" if r.get("repaired") else "")}
+
+    if act == "self_heal":
+        from . import healer
+        r = healer.self_heal("all")
+        try:
+            st = healer.load_state()
+            st["last_heal"] = {"ts": r.get("ts"), "focus": r.get("focus"), "ok": r.get("ok"),
+                               "steps": [(s.get("layer"), s.get("ok"), str(s.get("detail"))[:100])
+                                         for s in (r.get("steps") or [])]}
+            healer.save_state(st)
+        except Exception:  # noqa: BLE001
+            pass
+        store.audit(owner, user.get("name", ""), "", "personal", user.get("scope", ""),
+                    "sys", "low", "rescue.self_heal", str([(s.get("layer"), s.get("ok")) for s in (r.get("steps") or [])])[:200],
+                    bool(r.get("ok")))
+        return {"ok": bool(r.get("ok")),
+                "message": ("自我修复完成" if r.get("ok") else "自我修复部分未成功") +
+                           "：" + "；".join(f"{s.get('layer')}={s.get('detail')}" for s in (r.get("steps") or []))[:300]}
 
     return {"ok": False, "message": "未知的恢复动作：" + act}

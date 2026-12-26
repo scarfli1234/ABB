@@ -178,7 +178,7 @@ def _check_api():
 
 BASELINE_DIR_NAME = "baseline"
 KEY_FILES = ("aoa/ui.py", "aoa/server.py", "aoa/core.py", "aoa/core_prompt.py", "aoa/memory.py",
-             "aoa/hands/pages.py", "aoa/hands/files.py")
+             "aoa/hands/pages.py", "aoa/hands/files.py", "aoa/healer.py", "aoa/watchdog.py")
 
 
 def _baseline_dir():

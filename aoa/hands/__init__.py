@@ -10,6 +10,7 @@ import os
 
 _ACTIONS = {}
 _ALIAS = {}
+_LOAD_ERRORS = {}
 _LOADED = False
 
 SCOPE_RANK = {"self": 0, "dept": 1, "all": 2}
@@ -69,6 +70,7 @@ def load_all():
         except Exception as e:  # noqa: BLE001
             # 单个手模块加载失败不拖垮整个注册表（记录但继续加载其余）
             import sys
+            _LOAD_ERRORS[name] = f"{type(e).__name__}: {e}"
             sys.stderr.write(f"[hands] 跳过加载失败的模块 {name}: {e}\n")
     _LOADED = True
 

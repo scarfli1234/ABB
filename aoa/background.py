@@ -268,6 +268,19 @@ def _selfcheck_tick():
             _SC_TS["fail_streak"] = 0
         else:
             _SC_TS["fail_streak"] = _fail + 1
+            # 自愈兜底：自己体检能定位到的层面（模块加载失败/页面/自研页）主动修一轮。
+            # 仅当失败持续（与 auto_repair 同门槛）且本次修复没让体检通过时触发，避免噪声。
+            if (bool(pol.get("auto_repair", True))
+                    and (_fail + 1 >= int(pol.get("fail_streak", 2)))):
+                try:
+                    from . import healer
+                    hr = healer.self_heal("all")
+                    if hr.get("ok"):
+                        r = selfcheck.run(repair_mode=False)
+                        if r.get("ok"):
+                            _SC_TS["fail_streak"] = 0
+                except Exception:  # noqa: BLE001
+                    pass
         _SC_TS["ok"] = bool(r.get("ok"))
         _SC_TS["issues"] = (r.get("issues") or [])[:3]
         _SC_TS["ts"] = now

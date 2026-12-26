@@ -160,6 +160,25 @@ ABB 有一张自身模块依赖图（`aoa/impact.py`，可用 `self.impact` 查�
 - 典型流程：**新版出问题 → `/rescue` 切回旧版界面 → 用旧版对话框让 ABB 修新版 → 点「切回最新版本」**；每次切换本身也记成新页面版本，随时能再切回来。
 - `aoa/rescue.py` 与 `"/rescue"` 路由列在核心语义护栏锚点里，普通编辑不会把逃生舱拆掉；即使显式越线删掉，也可从 `data/core_backup/` 或快照恢复。
 
+### 自我修复：ABB 能发现自己坏了，也能把自己修好
+
+「ABB 崩了只能人工修」不够——ABB 自己要有修复能力，而且按层修、修不好如实说。`aoa/healer.py`（修复引擎）+ `aoa/health.py`（自我体检）+ `aoa/watchdog.py`（外部看门狗）：
+
+| 层级 | 出了什么事 | 怎么修 |
+|---|---|---|
+| 服务层 | ABB 进程不在 / 端口不通 / 健康接口不通 | `heal_service()` 按平台拉起独立进程（脱离进程组）；`python -m aoa.watchdog --interval 30` 常驻看门狗在 ABB 外部守着，进程没了就拉起来 |
+| 模块层 | 某子模块语法坏 / 导入失败 / 动作注册失败 | `heal_module(name)`：先热重载，不行回退最近快照或基线再重载（不重启整机） |
+| 界面层 | `ui.py` 内联 JS 坏 / script 不闭合 | `heal_ui()` 回退最近快照并热重载 |
+| 页面配置层 | 全屏指向的页面已不存在 / 配置坏了 | `heal_page_config()` 自动退出全屏并写回页面版本 |
+| 插件层 | 自研整页截断 / `<script>` 未闭合 / JS 语法坏 | `heal_plugin()` 检测并停用该页组件，避免白屏 |
+| 数据层 | 记忆种子缺失 | `heal_memory()` 用 `memory.ensure()` 重建 |
+
+- 动作：`health.self`（只读自我体检：进程/端口、模块加载失败、关键动作缺失、最近自检与自愈记录）、`self.heal`（一键按层自愈，`focus=service/ui/page/plugin/memory/module:文件名`）、`page.app_health`（自研页面体检）；
+- 接口：`/api/health` 带 `self` 字段（模块加载失败/关键动作缺失/自检问题），`POST /api/self/heal` 触发一键自愈；`/rescue` 恢复控制台也加了「一键自我修复」按钮；
+- 后台自检失败且持续（连续 N 次、与 `auto_repair` 同门槛）时自动跑一轮 `healer.self_heal("all")`，修好即清零失败计数；
+- 未捕获异常落盘 `data/selfcheck/last_error.json`，`self.heal` 据此定位「最近一次崩溃来自哪个模块」并精确修它；
+- **铁律**：只做「回退 / 重建 / 热重载 / 拉起」这类确定性动作，不发明业务逻辑；修不好如实报告，审计记 `self.healer`，`healer.py` / `watchdog.py` 已进核心语义护栏（改不坏、拆不掉）。
+
 ## 展示
 
 [ABB 使用演示集：一句话把自己改成任意产品 →](docs/showcase/README.md)（含本机配置：Win11 + i9-10900K + RTX 3090 + 本地 Qwen4-35B-A3B）

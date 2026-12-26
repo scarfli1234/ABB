@@ -67,6 +67,8 @@ _CORE_PROTECTED = {
     "aoa/setup.py",
     "aoa/server.py",
     "aoa/rescue.py",
+    "aoa/healer.py",
+    "aoa/watchdog.py",
     "config.json",
     "config.local.json",
 }
@@ -88,6 +90,8 @@ _CORE_ANCHORS = {
     "aoa/setup.py": ("def ",),
     "aoa/server.py": ("def do_POST(", '"/rescue"'),
     "aoa/rescue.py": ("RESCUE_HTML", "def handle_action("),
+    "aoa/healer.py": ("def self_heal(", "def heal_service(", "def heal_ui(", "def heal_module("),
+    "aoa/watchdog.py": ("def alive(", "def start_server(", "def run_once("),
 }
 
 # 不允许把安全函数写成「一行恒真」的降级 stub

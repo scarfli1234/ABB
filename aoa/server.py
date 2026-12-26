@@ -10,7 +10,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import auth, background, cancel, chats, config, conv, core, federation, feedback, grouppage, hands, limits, memory, mytools, notices, pclink, prefs, preview, rbac, reminders, rescue, restart, setup, signals, store, tickets, ui
+from . import auth, background, cancel, chats, config, conv, core, federation, feedback, grouppage, hands, healer, health, limits, memory, mytools, notices, pclink, prefs, preview, rbac, reminders, rescue, restart, setup, signals, store, tickets, ui
 
 ALLOWED_ASSETS = {"logo_w.png", "logo_b.png", "favicon.ico", "MiSans-Regular.ttf", "MiSans-Medium.ttf",
                   "icon-192.png", "icon-512.png"}
@@ -286,6 +286,10 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/health":
+            try:
+                _self_h = health.snapshot()
+            except Exception as e:  # noqa: BLE001
+                _self_h = {"ok": False, "problems": [f"自我体检异常：{e}"]}
             self._json({
                 "ok": True, "service": "aoa", "title": config.get("server.title"),
                 "started": STARTED_AT,
@@ -293,6 +297,10 @@ class Handler(BaseHTTPRequestHandler):
                 "write_execute_enabled": bool(config.get("hands.write_execute_enabled", False)),
                 "tickets_pending": len([t for t in _all_pending()]),
                 "config_warnings": config.check()[:5],
+                "self": {"ok": bool(_self_h.get("ok")), "problems": (_self_h.get("problems") or [])[:5],
+                         "modules_loaded": _self_h.get("modules_loaded"),
+                         "module_load_errors": (_self_h.get("module_load_errors") or [])[:5],
+                         "missing_actions": (_self_h.get("missing_actions") or [])[:5]},
             })
             return
 
@@ -648,6 +656,23 @@ class Handler(BaseHTTPRequestHandler):
         sp = urlsplit(self.path)
         path = sp.path or "/"
         body = self._body(40_000_000 if path == "/api/upload" else 2_000_000)
+        # 未捕获异常的落盘记录：让 healer 能定位「最近一次崩溃来自哪个模块/线程」并据此自愈。
+        try:
+            self._do_post_inner(path, body)
+        except Exception as e:  # noqa: BLE001
+            try:
+                import traceback as _tb
+                data_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "selfcheck")
+                os.makedirs(data_dir, exist_ok=True)
+                with open(os.path.join(data_dir, "last_error.json"), "w", encoding="utf-8") as f:
+                    json.dump({"ts": time.strftime("%Y-%m-%d %H:%M:%S"), "path": path,
+                               "error": f"{type(e).__name__}: {e}",
+                               "traceback": _tb.format_exc()[-4000:]}, f, ensure_ascii=False, indent=1)
+            except Exception:  # noqa: BLE001
+                pass
+            raise
+
+    def _do_post_inner(self, path, body):
 
         if not setup.is_initialized() and path not in ("/api/setup/complete", "/api/setup/test-llm", "/api/setup/status") and not path.startswith("/api/federation/"):
             self._json({"ok": False, "message": "尚未完成首次配置：请先打开首页完成配置向导"}, 403)
@@ -695,6 +720,30 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/logout":
             self._json({"ok": True}, headers={"Set-Cookie": f"{COOKIE}=; Path=/; HttpOnly; Max-Age=0"})
+            return
+
+        # ---- 自我修复接口（健康检查/一键自愈，不依赖主界面）----
+        if path in ("/api/self/health", "/api/self/heal"):
+            u = self._user()
+            if not u:
+                self._json({"ok": False, "message": "请先登录"}, 401)
+                return
+            if path == "/api/self/health":
+                self._json({"ok": True, "health": health.snapshot()})
+                return
+            if str(u.get("scope") or "") != "all":
+                self._json({"ok": False, "message": "自我修复仅管理员可用"}, 403)
+                return
+            r = healer.self_heal(body.get("focus"))
+            try:
+                st = healer.load_state()
+                st["last_heal"] = {"ts": r.get("ts"), "focus": r.get("focus"), "ok": r.get("ok"),
+                                   "steps": [(s.get("layer"), s.get("ok"), str(s.get("detail"))[:100])
+                                             for s in (r.get("steps") or [])]}
+                healer.save_state(st)
+            except Exception:  # noqa: BLE001
+                pass
+            self._json(r, 200 if r.get("ok") else 400)
             return
 
         # ---- 恢复控制台（逃生舱）：不依赖主界面，纯程序恢复动作 ----

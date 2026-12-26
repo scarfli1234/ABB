@@ -82,6 +82,16 @@ MODULE_MAP = {
         "used_by": ["aoa/server.py", "aoa/ui.py"],
         "breakage": "页面配置读写失败，或交互开关与前端埋点脱节",
     },
+    "aoa/healer.py": {
+        "role": "自我修复引擎：服务拉起、模块热重载、界面回退重载、页面配置修正、自研页面停用、记忆重建",
+        "used_by": ["aoa/hands/selfheal.py", "aoa/background.py", "aoa/server.py", "aoa/rescue.py"],
+        "breakage": "ABB 失去「自己修自己」的能力：坏了只能靠人工或 /rescue 手修",
+    },
+    "aoa/watchdog.py": {
+        "role": "外部看门狗：ABB 进程整个不在了/端口不通时由它拉起",
+        "used_by": [],
+        "breakage": "最底层依赖：ABB 进程没了就没人拉起来（除非外部有进程管理器）",
+    },
     "aoa/background.py": {
         "role": "后台自检 tick、习惯自省、更新检查",
         "used_by": ["aoa/server.py"],
