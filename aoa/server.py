@@ -304,6 +304,13 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
 
+        if path == "/api/self/health":
+            u = self._user()
+            if not u:
+                self._json({"ok": False, "message": "请先登录"}, 401)
+                return
+            self._json({"ok": True, "health": health.snapshot()})
+            return
         if path == "/api/health":
             try:
                 _self_h = health.snapshot()

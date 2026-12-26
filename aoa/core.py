@@ -1155,6 +1155,12 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
             stop_reason = "stalled_readonly"
             step(f"停·第{rnd}轮", "实施阶段连续 2 轮仍无写动作，提前停止（不再空转）")
             break
+        if ask_all and not wrote_attempt_any:
+            # 本轮已经向用户抛出问题（选项框）：就此停住等用户回答，不要继续逼它写代码
+            stop_reason = "asked_user"
+            final_answer = answer0 or "我有一个问题需要先跟你确认，请看上面的选项框。"
+            step(f"停·第{rnd}轮", "已向用户提问（ask.user），等待用户在选项框里回答")
+            break
         if restart.pending():
             stop_reason = "restart"
             final_answer = answer0 or ""
