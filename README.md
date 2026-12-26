@@ -8,6 +8,10 @@
 >
 > 🌐 **[在线展示页（GitHub Pages）](https://scarfli1234.github.io/ABB/)** — 一句话效果截图、本机配置、快速上手
 
+## In one sentence (English)
+
+**ABB is a self-hosted AI agent that can modify itself.** Tell it in one sentence what you want and it reads its own code, edits it, restarts, verifies — and rolls back if it breaks. Demoed on a single RTX 3090 with a local Qwen4-35B-A3B: one sentence turned it into a tavern UI, a video platform with login + QR-pay membership, and a cyberpunk neon theme. No framework, no cloud API — pure Python standard library.
+
 ## 它能干什么
 
 一句话把它变成你想要的样子——不是配置，是它自己改自己：
