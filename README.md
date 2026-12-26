@@ -5,6 +5,8 @@
 > 早期版本 / 个人项目（MIT）。纯 Python 标准库，单文件前端，**不用装任何第三方库**。
 >
 > 📦 **[下载最新版（Release）](https://github.com/scarfli1234/ABB/releases/latest)** · 或者直接 `git clone`
+>
+> 🌐 **[在线展示页（GitHub Pages）](https://scarfli1234.github.io/ABB/)** — 一句话效果截图、本机配置、快速上手
 
 ## 它能干什么
 
