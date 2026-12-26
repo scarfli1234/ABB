@@ -372,7 +372,8 @@ def _lesson_for(actions, before_issues):
         if not os.path.isfile(fp):
             return False
         key = "selfcheck:" + "|".join(a.get("action", "") for a in actions)
-        cur = open(fp, encoding="utf-8").read()
+        with open(fp, encoding="utf-8") as f:
+            cur = f.read()
         if key in cur:
             return False
         line = (f"- [{_now()[:10]}] 自检发现并修好：{'；'.join(str(x) for x in before_issues)[:200]}"

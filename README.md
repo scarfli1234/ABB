@@ -95,6 +95,18 @@ python -m venv .venv
 
 自检项：页面关键 id 唯一、script 配对、内联 JS 语法、全量 py 编译、记忆种子、健康接口。自愈把坏文件回退到最近快照或基线，教训写进 memory/p7_global_lessons.md。结果在 docs/code_map/incident.json、data/selfcheck/last.json 和审计 selfcheck.*。
 
+## 单元测试
+
+纯标准库 unittest，零第三方依赖，秒级跑完：
+
+```bat
+python tests/run_all.py            :: 跑全部（protocol/pages/guard/selfcheck/llm）
+python tests/run_all.py protocol   :: 只跑某个模块
+python -m unittest tests.test_guard -v
+```
+
+覆盖：协议兜底解析（代码块/尾逗号/中文引号/截断/乱文本都不崩）、前端产物引号修复与 JS 语法体检、护栏（风险只升不降、external 只读、路径穿越防护、快照回滚）、自愈闭环（防整批误判、快照回退语义）、模型兜底链（主用挂切兜底、无 key 跳过、错误汇总）。
+
 ## 扩展
 
 1. 加动作：新建 aoa/hands/xxx.py，用 register_action 注册，声明 kind、risk、min_scope，重启自动发现。照抄 _example.py。外部系统标 external 且 kind=read，注册阶段拦写动作；凭证从环境变量或配置读
