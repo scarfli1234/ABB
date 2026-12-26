@@ -123,6 +123,7 @@
 - `health.self`（read / low）：自我体检：进程/端口、模块加载失败、关键动作缺失、最近自检与自愈记录；回答「你自己还好吗」「有没有东西坏了」
 - `self.heal`（write / medium，仅管理员）：一键按层自我修复——服务拉起、界面回退热重载、页面配置修正、自研页面停用、模块热重载、记忆重建；修不好如实报告，审计记 self.healer
 - `page.app_health`（read / low）：体检 assets/grpapps 下自研整页：截断、script 未闭合、内联 JS 语法
+- `ask.user`（read / low，所有人）：向用户提问的结构化选项框（question/title/options/allow_free）；前端渲染成独立小框，用户点选后把答案发回，下一轮继续
 - `page.app_patch`（write / medium，仅管理员）：对自研整页做小块补丁（edits 多处替换 / 单处 old-new / append 追加到 </body> 前）；改完自动校验（截断/script 闭合/JS 语法），写前快照
 - `files.edit` 支持批量 `edits:[{old,new},...]`，一次改多处只拍一次快照、只做一次校验
 - `shell.exec`（write / high）：（仅管理员）在宿主机用 bash 执行任意命令并返回 stdout/stderr/exit（如 systemctl status、docker、ps、curl 本机端口、安装包）；默认 cwd=部署根目录（见运行环境块）；关机/格式化/删数

@@ -781,6 +781,23 @@ body.display-mode .subbar{justify-content:flex-end;}
   background:var(--white);color:var(--ink);cursor:pointer;line-height:1.5;}
 .mchoices .chip:hover{border-color:var(--brand);color:var(--brand-d);background:var(--brand-xl);}
 .mchoices.used .chip{opacity:.45;pointer-events:none;}
+/* 向用户提问的独立选项小框（ask.user → 服务端 ask 事件 / 或回复里的 ```ask 围栏） */
+.askbox{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0 4px;background:var(--white);}
+.askbox .ask-t{font-size:13px;font-weight:600;color:var(--ink);margin-bottom:2px;}
+.askbox .ask-q{font-size:13px;color:var(--ink-2);margin-bottom:9px;line-height:1.6;}
+.askbox .ask-opts{display:flex;flex-direction:column;gap:6px;margin-bottom:8px;}
+.askbox .ask-opt{border:1px solid var(--line);background:var(--white);color:var(--ink);border-radius:8px;padding:8px 11px;
+  font-size:12.5px;text-align:left;cursor:pointer;}
+.askbox .ask-opt:hover{border-color:var(--brand);color:var(--brand-d);background:var(--brand-xl);}
+.askbox .ask-row{display:flex;gap:6px;align-items:center;}
+.askbox .ask-in{flex:1;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:12.5px;
+  background:var(--white);color:var(--ink);}
+.askbox .ask-send{border:1px solid var(--brand);background:var(--brand);color:#fff;border-radius:8px;padding:7px 12px;font-size:12.5px;cursor:pointer;}
+.askbox .ask-cancel{border:0;background:transparent;color:var(--ink-3);font-size:12px;cursor:pointer;padding:4px 2px;}
+.askbox.done{opacity:.55;}
+.askbox.done .ask-opts,.askbox.done .ask-row{pointer-events:none;}
+.askbox .ask-done{font-size:12px;color:var(--brand-d);margin-top:6px;display:none;}
+.askbox.done .ask-done{display:block;}
 .mchoices .mch-h{width:100%;font-size:11.5px;color:var(--ink-3);margin-bottom:1px;}
 @media (prefers-color-scheme: dark){
   :root{--brand:#4aa8c4;--brand-d:#8fd0e2;--brand-l:#17323c;--brand-xl:#102229;
@@ -1108,6 +1125,43 @@ function copyText(t){
     ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';
     document.body.appendChild(ta); ta.select(); var ok=document.execCommand('copy'); document.body.removeChild(ta); return ok;
   }catch(e){ return false; }
+}
+function _askBoxEl(q, title, options, allowFree){
+  if(!q) return null;
+  const box=document.createElement('div'); box.className='askbox';
+  const t=document.createElement('div'); t.className='ask-t'; t.textContent=title||'ABB 想确认一下';
+  const qq=document.createElement('div'); qq.className='ask-q'; qq.textContent=q;
+  box.appendChild(t); box.appendChild(qq);
+  if(options && options.length){
+    const opts=document.createElement('div'); opts.className='ask-opts';
+    options.forEach(function(o){
+      const b=document.createElement('button'); b.type='button'; b.className='ask-opt'; b.textContent=o;
+      b.onclick=function(){ finish(o); };
+      opts.appendChild(b);
+    });
+    box.appendChild(opts);
+  }
+  if(allowFree!==false){
+    const row=document.createElement('div'); row.className='ask-row';
+    const inp=document.createElement('input'); inp.className='ask-in'; inp.placeholder='也可以直接在这里回答…';
+    const snd=document.createElement('button'); snd.type='button'; snd.className='ask-send'; snd.textContent='发送';
+    snd.onclick=function(){ const v=(inp.value||'').trim(); if(v) finish(v); };
+    inp.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); snd.click(); } });
+    row.appendChild(inp); row.appendChild(snd); box.appendChild(row);
+  }
+  const cancel=document.createElement('button'); cancel.type='button'; cancel.className='ask-cancel'; cancel.textContent='取消';
+  cancel.onclick=function(){ box.classList.add('done'); const d=document.createElement('div'); d.className='ask-done'; d.textContent='已取消'; box.appendChild(d); };
+  box.appendChild(cancel);
+  const done=document.createElement('div'); done.className='ask-done'; box.appendChild(done);
+  function finish(v){
+    if(box.classList.contains('done')) return;
+    box.classList.add('done');
+    done.textContent='已选择：'+v;
+    const inp=document.getElementById('inp');
+    if(inp) inp.value=v;
+    if(typeof send==='function' && !BUSY) send(false);
+  }
+  return box;
 }
 function _choicesHtml(lines){
   const items=(lines||[]).map(function(t){ return String(t||'').trim(); }).filter(Boolean).slice(0,12);
@@ -2264,7 +2318,7 @@ function renderQuick(){
 }
 
 /* ---------------- 对话 ---------------- */
-function addMsg(role, content, trace, choices){
+function addMsg(role, content, trace, choices, ask){
   const box=$('#msgs');
   const el=document.createElement('div'); el.className='msg '+(role==='user'?'user':'bot');
   const ava=document.createElement('div'); ava.className='ava'; ava.textContent = role==='user' ? (ME.name||'我').slice(0,1) : 'A';
@@ -2298,6 +2352,10 @@ function addMsg(role, content, trace, choices){
     };
     ops.appendChild(cp);
     bub.appendChild(ops);
+  }
+  if(role!=='user' && ask && ask.question){
+    const ab=_askBoxEl(ask.question, ask.title, ask.options, ask.allow_free);
+    if(ab) bub.appendChild(ab);
   }
   if(role!=='user' && Array.isArray(choices) && choices.length && !window.__CHOICES_OFF){
     const ch=_choicesHtml(choices);
@@ -2533,7 +2591,7 @@ async function loadHistory(){
     const ms=r.messages||[];
     // 只有还没有历史消息时才显示欢迎/示例问题；有历史时不要把它顶在对话最上面
     if(!ms.length){ const qw=renderQuick(); if(qw) box.appendChild(qw); }
-    ms.forEach(m=>{ const o=addMsg(m.role==='user'?'user':'assistant', m.content, m.role==='user'?null:(m.meta&&m.meta.trace), m.role==='user'?null:(m.choices||(m.meta&&m.meta.choices))); if(m.role!=='user'){ setAssistantHtml(o.txt, m.content); if(m.fb) o.el.setAttribute('data-fb', String(m.fb)); } });
+    ms.forEach(m=>{ const o=addMsg(m.role==='user'?'user':'assistant', m.content, m.role==='user'?null:(m.meta&&m.meta.trace), m.role==='user'?null:(m.choices||(m.meta&&m.meta.choices)), m.role==='user'?null:(m.ask||(m.meta&&m.meta.ask))); if(m.role!=='user'){ setAssistantHtml(o.txt, m.content); if(m.fb) o.el.setAttribute('data-fb', String(m.fb)); } });
     const _lus=ms.filter(function(m){ return m.role==='user'; });
     LAST_USER_TEXT = _lus.length ? (_lus[_lus.length-1].content||'') : '';
   }catch(e){ const qw=renderQuick(); if(qw) box.appendChild(qw); }
@@ -2724,6 +2782,10 @@ async function send(retry){
     if(pendingTrace){
       tr=Object.assign({}, tr, pendingTrace);
       await typeWrite(bot, pendingTrace.answer || pendingTrace.judgement || '（无回复）');
+      if(pendingTrace.ask && pendingTrace.ask.question){
+        const ab=_askBoxEl(pendingTrace.ask.question, pendingTrace.ask.title, pendingTrace.ask.options, pendingTrace.ask.allow_free);
+        if(ab) bot.bub.appendChild(ab);
+      }
       if(Array.isArray(pendingTrace.choices) && pendingTrace.choices.length && !window.__CHOICES_OFF){
         const ch=_choicesHtml(pendingTrace.choices);
         if(ch){ const d=document.createElement('div'); d.innerHTML=ch; bot.bub.appendChild(d.firstChild); }

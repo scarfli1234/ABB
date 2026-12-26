@@ -742,6 +742,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
     results = []
     observations = []
     lesson_all, todo_all, choices_all = [], [], []
+    ask_all = []
     final_answer = ""
     last_judgement = ""
     first_judgement = ""
@@ -1083,6 +1084,25 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                 step(f"影响·第{rnd}轮", f"重大改动提醒：{_imp.get('title','')}（{rec.get('what')}）")
 
             if rec.get("status") == "executed":
+                if action["id"] == "ask.user":
+                    _ad = hand_util.parse_args(how)
+                    _aq = str(hand_util.pick_any(_ad, "question", "q", "prompt", "问题", "问") or "").strip()
+                    if _aq:
+                        _opts_raw = hand_util.pick_any(_ad, "options", "choices", "items", "选项") or []
+                        if isinstance(_opts_raw, str):
+                            _opts_raw = [x.strip() for x in _opts_raw.split("\n") if x.strip()]
+                        _opts = []
+                        for _o in (_opts_raw if isinstance(_opts_raw, list) else []):
+                            if isinstance(_o, dict):
+                                _o = hand_util.pick_any(_o, "label", "text", "name", "value", "文本") or ""
+                            _os = str(_o or "").strip()
+                            if _os and _os not in _opts:
+                                _opts.append(_os[:40])
+                            if len(_opts) >= 6:
+                                break
+                        _allow = str(hand_util.pick_any(_ad, "allow_free", "free", "自由输入", "自己填") if hand_util.pick_any(_ad, "allow_free", "free", "自由输入", "自己填") is not None else "1").strip().lower() not in ("0", "false", "off", "否", "不要")
+                        ask_all.append({"question": _aq[:200], "title": str(hand_util.pick_any(_ad, "title", "标题", "name") or "").strip()[:60],
+                                        "options": _opts, "allow_free": bool(_allow)})
                 read_cache["dup_streak"] = 0
                 if action["id"] in _READ_ACTIONS:
                     _remember_read(read_cache, action["id"], how, rnd)
@@ -1322,6 +1342,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
     }
     result["first_judgement"] = first_judgement
     result["choices"] = list(dict.fromkeys(choices_all))[:8]
+    result["ask"] = ask_all[-1] if ask_all else None
     result["flow"] = _build_flow(result)
     _emit(emit, "done", result)
     return result
