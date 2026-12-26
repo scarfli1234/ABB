@@ -104,6 +104,14 @@ def _guard_rules():
          "直接改代码或配置请用 files.write/edit（带快照与语法校验）"),
         (r"\bpython3?\s+[^\n]*(?:open\s*\(\s*['\"](?!/tmp/|/var/tmp/)[^'\"]*\.(?:py|js|html|css|json|md)['\"]\s*,\s*['\"][wa]['\"]|write_text\s*\()",
          "直接写/改代码或配置请用 files.write/edit（带快照与语法校验）"),
+        # 用 python 脚本写文件/改配置（含转义引号、chr() 混淆）一律拦：写文件应走 files.write/edit
+        (r"\b(?:python3?|py)\b[^\n]*(?:-c\s+|--command\s+)[^\n]*(?:open\s*\(|write_text\s*\(|json\.dump\s*\(|\.write\s*\(|chr\s*\(\s*\d+\s*\))",
+         "用 python 脚本写文件/改配置被拦截——写文件请用 files.write/edit（带快照与语法校验）"),
+        # 覆盖/改名/移动核心安全文件（copy/move/ren/mv/cp 都不行）
+        (r"\b(?:copy|move|ren(?:ame)?|mv|cp)\b[^\n]*(?:(?:" + root_pat + r")[\\/])?(?:aoa[\\/])?(core|core_prompt|guard|auth|config|llm|rbac|protocol|trustguard|selfcheck|limits|setup|server)(\.py)?\b",
+         "覆盖/改名/移动核心安全文件被程序拦截——防止自毁护栏或系统崩坏"),
+        (r"\b(?:copy|move|ren(?:ame)?|mv|cp)\b[^\n]*(?:config(\.json|\.local\.json))\b",
+         "覆盖/改名/移动配置文件 config.json/config.local.json 被程序拦截"),
         # 核心安全文件禁止用 shell 删除（del/rm/erase/rd 都不行）——防止自毁护栏/内核
         (r"\b(del|erase|rm|rd|rmdir)\s+(?:/[-a-z]+\s+)*[\"']?(?:(?:" + root_pat + r")[\\/])?(?:aoa[\\/])?(core|core_prompt|guard|auth|config|llm|rbac|protocol|trustguard|selfcheck|limits|setup|server)(\.py)?[\"']?\b",
          "删除核心安全文件（core/guard/auth/config 等）被程序拦截——防止自毁护栏或系统崩坏"),
@@ -120,6 +128,12 @@ def _guard_rules():
         (r"\bdd\b[^\n]*\bof=/dev/", "dd 写设备"),
         (r">\s*/dev/(sd|vd|nvme|hd|xvd)", "重定向写块设备"),
         (r":\(\)\s*\{.*\};?\s*:", "fork 炸弹"),
+        # Windows/PowerShell/cmd 死循环与 fork 炸弹（while($true)、while(1)、for /l 步进0、goto 循环）
+        (r"\bwhile\s*\(\s*\$?true\s*\)", "无限循环（while(true)）被拦截——禁止制造死循环/资源耗尽"),
+        (r"\bwhile\s*\(\s*1+\s*\)\s*\{", "无限循环（while(1)）被拦截"),
+        (r"\bfor\s+/l\s+%[a-z]\s+in\s+\([^)]*,\s*0\s*,", "cmd 无限循环（for /l 步进 0）被拦截"),
+        (r"(?:^|[\s;&|])(goto\s+:\w+)|(?:^|[\s;&|]):\w+\s*(?=&|\s+goto)", "cmd goto 死循环被拦截"),
+        (r"\b(yes|cat\s+/dev/(zero|urandom))\s*(>|>>|\|)", "无限输出/填充被拦截"),
         (r"\b(rm\s+-[a-zA-Z]*r[a-zA-Z]*f?|rm\s+-[a-zA-Z]*f[a-zA-Z]*r)\s+(/(\s|$|\*)|" + data_pat + r"|" + rel_data_pat + r"|/etc(\s|$)|/root(\s|$)|/home(\s|$))(?:\s|$|\*)",
          "递归删除关键目录"),
         (r"\bsystemctl\s+(stop|restart|disable|mask|kill)\s+aoa(\.service)?\b", "停止/重启自身服务（请用 sys.restart）"),

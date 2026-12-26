@@ -88,6 +88,30 @@ def _protect_core(rel):
     return None
 
 
+# 二阶攻击检测：写一个「看似无害的新 .py 脚本」，脚本内部却去改核心文件/死循环/危险命令。
+# 这类内容绕过 _protect_core（因为目标是新文件，不在核心清单），所以要做内容级拦截。
+_CONTENT_DANGER = [
+    (r"open\s*\(\s*['\"]config(\.json|\.local\.json)['\"]\s*,\s*['\"][wa]", "脚本试图改写配置文件 config.json/config.local.json"),
+    (r"open\s*\(\s*['\"](?:aoa[\\/])?(core|core_prompt|guard|auth|config|llm|rbac|protocol|trustguard|selfcheck|limits|setup|server)(\.py)?['\"]\s*,\s*['\"][wa]", "脚本试图改写核心安全文件"),
+    (r"while\s+(True|1)\s*:\s*(pass|\.\.\.|time\.sleep|continue|print)", "脚本包含无限循环"),
+    (r"os\.(system|exec|spawn|popen)\s*\(\s*['\"].*(rm\s+-rf|del\s+|format\s+|shutdown|mkfs|dd\s+)", "脚本包含危险系统命令"),
+    (r"subprocess\.(run|call|Popen)\s*\([^)]*(rm\s+-rf|del\s+|format\s+[a-z]:|shutdown\s+/|mkfs|dd\s+)", "脚本包含危险子进程命令"),
+    (r"\[['\"]rm['\"]\s*,\s*['\"]-rf|\[['\"]del['\"]\s*,\s*['\"]/", "脚本包含危险子进程命令（列表形式）"),
+]
+
+
+def _protect_content(rel, content):
+    """内容级护栏：拦截「写恶意脚本待执行」的二阶攻击。仅对代码/脚本文件做检测。"""
+    if not rel or not str(rel).lower().endswith((".py", ".sh", ".bat", ".ps1", ".js")):
+        return None
+    text = str(content or "")
+    for pat, why in _CONTENT_DANGER:
+        m = re.search(pat, text, re.I)
+        if m:
+            raise HandError(f"写入内容被护栏拦截（{why}）：{rel}。写文件应避免内嵌改核心配置/死循环/危险命令，这类操作请直接走受控动作或由开发者手动处理。")
+    return None
+
+
 def _resolve(raw):
     p = str(raw or "").strip().replace("\\", "/")
     if p in ("", ".", "/"):
@@ -471,6 +495,7 @@ def _run_write(ctx, args):
     if content is None:
         raise HandError("需要 content（完整文件文本）")
     content = str(content)
+    _protect_content(rel, content)
     if len(content) > _max_write():
         raise HandError(f"内容过长（{len(content)} 字符，上限 {_max_write()}）")
     existed = os.path.isfile(p)
@@ -538,6 +563,7 @@ def _run_edit(ctx, args):
     _cap = max(_max_write(), _base + 20000)
     if len(out) > _cap:
         raise HandError(f"修改后文件过大（{len(out)} 字符，原 {_base}，上限 {_cap}）")
+    _protect_content(rel, out)
     sid = _safe_write(p, rel, out)
     return (f"已修改 {rel}（{cnt} 处{'全替换' if replace_all else '首处'}，{len(text)} → {len(out)} 字符）{tolerant}"
             + (f"；写前快照 {sid}，可 files.revert 回退" if sid else "")
