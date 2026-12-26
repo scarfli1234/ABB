@@ -5,10 +5,10 @@
      └──reject──▶ rejected
   任一环节环境指纹变化（审批期间被改动）→ stale，退回重新走流程
 """
-import datetime as dt
 import json
 
 from . import config, guard, hands, org, store
+from .common import now_str
 
 
 def noun():
@@ -22,7 +22,7 @@ def noun():
 
 
 def _now():
-    return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return now_str()
 
 
 def _audit(user, page, kind, risk, event, detail="", ok=True):

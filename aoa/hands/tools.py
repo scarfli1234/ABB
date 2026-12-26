@@ -11,12 +11,12 @@
 - tool.remove      删除自己的工具
 """
 from .. import mytools as M, store, tools as T
-from . import register_action
+from . import register_action, user_of
 from .util import HandError, parse_args, pick_any
 
 
 def _user(ctx):
-    return (ctx or {}).get("user") or {}
+    return user_of(ctx)
 
 
 def _own(username):

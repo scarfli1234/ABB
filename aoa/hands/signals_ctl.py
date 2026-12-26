@@ -8,8 +8,8 @@ import os
 import time
 
 from .. import config, guard
-from . import register_action
-from .util import HandError, parse_args, pick_any
+from . import register_action, as_dict
+from .util import HandError
 
 _ALLOWED = {
     "enabled": "bool",
@@ -22,11 +22,7 @@ _RANGES = {"interval_sec": (10, 3600), "disk_warn_pct": (1, 100), "mem_avail_war
 
 
 def _d(args):
-    if isinstance(args, dict):
-        d = {k: v for k, v in args.items() if k != "_raw"}
-        if d:
-            return d
-    return parse_args(args)
+    return as_dict(args)
 
 
 def _cfg_now():

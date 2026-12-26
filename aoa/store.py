@@ -1,11 +1,11 @@
 """SQLite 存储：审计、审批单、告警信号、对话消息。纯标准库。"""
-import datetime as dt
 import json
 import os
 import sqlite3
 import threading
 
 from . import config
+from .common import now_str
 
 _LOCK = threading.Lock()
 
@@ -27,7 +27,19 @@ def _conn():
 
 
 def _now():
-    return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    # 统一走 common.now_str（格式化逻辑只有一份，store 不另写）
+    return now_str()
+
+
+def now_str():
+    """公共时间戳（= common.now_str 的别名，供同包模块用 store.now_str() 调用）。"""
+    from .common import now_str as _n
+    return _n()
+
+
+def conn():
+    """公共数据库连接（= _conn 的对外名）。"""
+    return _conn()
 
 
 def init():

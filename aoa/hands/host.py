@@ -11,7 +11,7 @@ import subprocess
 import time
 
 from .. import config, restart
-from . import register_action
+from . import register_action, require_admin
 from .util import HandError, parse_args, pick_any
 
 def _deploy_roots():
@@ -156,8 +156,7 @@ def _is_admin(ctx):
 
 
 def _require_admin(ctx, what):
-    if not _is_admin(ctx):
-        raise HandError(f"仅管理员（数据范围 scope=all）可{what}")
+    require_admin(ctx, what)
 
 
 def _default_cwd():
@@ -169,7 +168,7 @@ def _default_cwd():
 
 
 def _parse(args):
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     cmd = pick_any(d, "command", "cmd", "shell", "命令", "脚本") or ""
     try:
         timeout = int(float(pick_any(d, "timeout", "超时") or config.get("hands.host.exec_timeout") or 90))

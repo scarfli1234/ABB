@@ -462,6 +462,52 @@ def _cont_block(prev, verify_only):
             + tail)
 
 
+def _compute_budget(loop, caps, group_chat, study, conv_id, signal_text):
+    """按会话类型把「预算」从配置基线 clamp 到硬上限，并处理大写入的动态抬升。
+    返回预算 dict，键名与 run_round 里同名局部变量一致，不依赖 run_round 的其它状态。"""
+    max_reads = int(loop.get("max_reads", 6))
+    max_changes = int(loop.get("max_changes", 4))
+    hard_cap = max(1, min(caps["max_rounds"], int(loop.get("hard_max_rounds", 60))))
+    max_rounds = max(1, min(hard_cap, int(loop.get("max_rounds", 8))))
+    if group_chat:
+        max_rounds = min(max_rounds, max(1, min(hard_cap, int(loop.get("group_max_rounds", 5)))))
+    if study:
+        max_rounds = max(1, min(hard_cap, int(config.get("background.max_rounds") or 4)))
+    if conv_id and not group_chat and not study:
+        max_rounds = min(max_rounds, max(1, min(hard_cap, int(loop.get("conv_max_rounds", 10)))))
+    read_clip = int(loop.get("read_clip_chars", 2200))
+    tool_clip = int(loop.get("tool_clip_chars", 2600))
+    explore_rounds = max(1, min(caps["explore_rounds"], int(loop.get("explore_rounds", 3))))
+    resume_explore = max(1, min(caps["resume_explore_rounds"], int(loop.get("resume_explore_rounds", 2))))
+    max_stop_pushes = max(0, min(caps["max_stop_pushes"], int(loop.get("max_stop_pushes", 2))))
+    decision_tokens = max(600, min(caps["decision_max_tokens"], int(loop.get("decision_max_tokens", 2400))))
+    _big_write_hint = (
+        ("游戏" in signal_text or "整页" in signal_text or "小游戏" in signal_text or "3d" in signal_text.lower()
+         or "3D" in signal_text or "页面" in signal_text or "html" in signal_text.lower() or "HTML" in signal_text)
+        and any(k in signal_text for k in ("写", "做", "变", "生成", "创建", "改", "把", "整", "全屏", "app"))
+    )
+    if _big_write_hint:
+        decision_tokens = max(decision_tokens, min(caps["decision_max_tokens"], 6000))
+    obs_rounds = max(1, min(caps["obs_rounds"], int(loop.get("obs_rounds", 2))))
+    obs_max_chars = max(1500, min(caps["obs_max_chars"], int(loop.get("obs_max_chars", 12000))))
+    history_chars = max(120, min(caps["history_chars"], int(loop.get("history_chars", 700))))
+    return {
+        "max_reads": max_reads, "max_changes": max_changes, "max_rounds": max_rounds,
+        "read_clip": read_clip, "tool_clip": tool_clip, "explore_rounds": explore_rounds,
+        "resume_explore": resume_explore, "max_stop_pushes": max_stop_pushes,
+        "decision_tokens": decision_tokens, "obs_rounds": obs_rounds,
+        "obs_max_chars": obs_max_chars, "history_chars": history_chars,
+    }
+
+
+def _catalog_lines(catalog):
+    """把动作目录渲染成提示词里的文本行（两处调用点共用一份格式）。"""
+    return [
+        f"{a['id']} | {a['label']} | {a['kind']} | 风险预设 {a['risk']} | 参数：{a['params']} | {a['desc']}"
+        for a in catalog
+    ]
+
+
 def run_round(signal_text, user, page, history=None, emit=None, group_chat=False, study=False, should_stop=None,
               should_cancel=None, conv_id=""):
     """group_chat=True：群聊自动接话走同一套自适应内核，但收紧边界——
@@ -488,37 +534,19 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
             return _res
     # 生效预算：config 基线 + AOA 自己用 self.limits_set 写的覆盖层，全部 clamp 到 aoa/limits.py 的硬上限
     loop = limits_mod.effective()
-    _caps = limits_mod.CAPS
-    max_reads = int(loop.get("max_reads", 6))
-    max_changes = int(loop.get("max_changes", 4))
-    hard_cap = max(1, min(_caps["max_rounds"], int(loop.get("hard_max_rounds", 60))))
-    max_rounds = max(1, min(hard_cap, int(loop.get("max_rounds", 8))))
-    if group_chat:
-        max_rounds = min(max_rounds, max(1, min(hard_cap, int(loop.get("group_max_rounds", 5)))))
-    if study:
-        max_rounds = max(1, min(hard_cap, int(config.get("background.max_rounds") or 4)))
-    if conv_id and not group_chat and not study:
-        # 群聊里 @ 它干活（不是自动接话）：轮次适度封顶，避免长篇自转（复杂任务可让它说「继续」或自己调预算）
-        max_rounds = min(max_rounds, max(1, min(hard_cap, int(loop.get("conv_max_rounds", 10)))))
-    read_clip = int(loop.get("read_clip_chars", 2200))
-    tool_clip = int(loop.get("tool_clip_chars", 2600))
-    explore_rounds = max(1, min(_caps["explore_rounds"], int(loop.get("explore_rounds", 3))))
-    resume_explore = max(1, min(_caps["resume_explore_rounds"], int(loop.get("resume_explore_rounds", 2))))
-    max_stop_pushes = max(0, min(_caps["max_stop_pushes"], int(loop.get("max_stop_pushes", 2))))
-    decision_tokens = max(600, min(_caps["decision_max_tokens"], int(loop.get("decision_max_tokens", 2400))))
-    # 写大文件/整页内容时动态抬升单轮输出预算：这类任务的内容要作为参数塞进判断 JSON，
-    # 基线 2400 token 必然截断 → 「写→读回→发现截断→重写」死循环（极端测试实测）。
-    # 用关键词识别，避免简单问答无谓抬高（浪费慢生成）。
-    _big_write_hint = (
-        ("游戏" in signal_text or "整页" in signal_text or "小游戏" in signal_text or "3d" in signal_text.lower()
-         or "3D" in signal_text or "页面" in signal_text or "html" in signal_text.lower() or "HTML" in signal_text)
-        and any(k in signal_text for k in ("写", "做", "变", "生成", "创建", "改", "把", "整", "全屏", "app"))
-    )
-    if _big_write_hint:
-        decision_tokens = max(decision_tokens, min(_caps["decision_max_tokens"], 6000))
-    obs_rounds = max(1, min(_caps["obs_rounds"], int(loop.get("obs_rounds", 2))))
-    obs_max_chars = max(1500, min(_caps["obs_max_chars"], int(loop.get("obs_max_chars", 12000))))
-    history_chars = max(120, min(_caps["history_chars"], int(loop.get("history_chars", 700))))
+    _budget = _compute_budget(loop, limits_mod.CAPS, group_chat, study, conv_id, signal_text)
+    max_reads = _budget["max_reads"]
+    max_changes = _budget["max_changes"]
+    max_rounds = _budget["max_rounds"]
+    read_clip = _budget["read_clip"]
+    tool_clip = _budget["tool_clip"]
+    explore_rounds = _budget["explore_rounds"]
+    resume_explore = _budget["resume_explore"]
+    max_stop_pushes = _budget["max_stop_pushes"]
+    decision_tokens = _budget["decision_tokens"]
+    obs_rounds = _budget["obs_rounds"]
+    obs_max_chars = _budget["obs_max_chars"]
+    history_chars = _budget["history_chars"]
     ps_scope = _page_scope(page)
     user_scope = str(user.get("scope") or "self")
     model_used = {"model": "", "provider": ""}
@@ -527,6 +555,10 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
     def step(stage, detail):
         steps.append({"stage": stage, "detail": detail})
         _emit(emit, "stage", {"stage": stage, "detail": detail})
+
+    def _audit(event, kind, risk, detail, ok=False):
+        store.audit(user.get("username", ""), user.get("name", ""), user.get("dept", ""), page,
+                    user.get("scope", ""), kind, risk, event, detail, ok)
 
     signal_text = (signal_text or "").strip()
     if not signal_text:
@@ -618,10 +650,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
     if _confirm_tool:
         _keep_tool = {"tool.make", "tool.list", "tool.run", "tool.remove"}
         catalog = [a for a in catalog if a["id"] in _keep_tool]
-    cat_lines = [
-        f"{a['id']} | {a['label']} | {a['kind']} | 风险预设 {a['risk']} | 参数：{a['params']} | {a['desc']}"
-        for a in catalog
-    ]
+    cat_lines = _catalog_lines(catalog)
     # 我的工具（员工自己沉淀的可执行工具）：直接摆进上下文，不用模型再去找/再推流程
     my_tools_block = ""
     if not study:
@@ -710,10 +739,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                 _conv_goal = _gnow
                 catalog = _catalog_scope(hands.catalog(user_scope, user), conv_id=conv_id,
                                          group_chat=group_chat, study=study)
-                cat_lines = [
-                    f"{a['id']} | {a['label']} | {a['kind']} | 风险预设 {a['risk']} | 参数：{a['params']} | {a['desc']}"
-                    for a in catalog
-                ]
+                cat_lines = _catalog_lines(catalog)
         if conv_id and not group_chat and not study:
             if _conv_goal:
                 goal_block = ("【本群目标（必须遵循，程序实时读取的群目标卡）】" + _conv_goal + "\n"
@@ -783,9 +809,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                 # 这类参数一律作废，绝不落盘；强制下一轮拆小块。
                 trunc_streak += 1
                 step(f"护栏·第{rnd}轮", "输出达到长度上限（finish=length）→ 本轮动作全部作废，防止半截代码落盘")
-                store.audit(user.get("username", ""), user.get("name", ""), user.get("dept", ""), page,
-                            user.get("scope", ""), "guard", "low", "guard.trunc_blocked",
-                            f"第{rnd}轮 输出被截断，作废 {len(decision.get('changes') or [])} 项动作", False)
+                _audit("guard.trunc_blocked", "guard", "low", f"第{rnd}轮 输出被截断，作废 {len(decision.get('changes') or [])} 项动作", False)
                 if trunc_streak >= 3:
                     stop_reason = "output_truncated"
                     final_answer = ("连续 3 次输出达到长度上限，为避免把半截代码写进文件，程序已中止本轮写入。"
@@ -929,9 +953,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                 round_results.append(rec)
                 failed_list.append(f"{what or '(空)'} 未知动作")
                 _emit(emit, "change", rec)
-                store.audit(user.get("username", ""), user.get("name", ""), user.get("dept", ""), page,
-                            user.get("scope", ""), "guard", "high", "guard.action_denied",
-                            f"未知动作 {what}，程序拒绝执行", False)
+                _audit("guard.action_denied", "guard", "high", f"未知动作 {what}，程序拒绝执行", False)
                 continue
             if not hands.allowed(action, user_scope) or action["id"] not in {a["id"] for a in catalog}:
                 rec = {"what": action["id"], "label": action.get("label", ""), "kind": action.get("kind", "read"),
@@ -941,9 +963,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                 round_results.append(rec)
                 failed_list.append(f"{action['id']} 越权拒绝")
                 _emit(emit, "change", rec)
-                store.audit(user.get("username", ""), user.get("name", ""), user.get("dept", ""), page,
-                            user.get("scope", ""), "guard", "high", "guard.scope_denied",
-                            f"动作 {action['id']} 超出账号范围 {user_scope}，程序拒绝", False)
+                _audit("guard.scope_denied", "guard", "high", f"动作 {action['id']} 超出账号范围 {user_scope}，程序拒绝", False)
                 continue
 
             # ---- 防只读空转：调研预算用完后拦截只读；重复读同一范围跳过 ----
@@ -958,9 +978,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                     failed_list.append(f"{action['id']} 被跳过(实施阶段)")
                     blocked_any = True
                     _emit(emit, "change", rec)
-                    store.audit(user.get("username", ""), user.get("name", ""), user.get("dept", ""), page,
-                                user.get("scope", ""), "guard", "low", "guard.read_blocked",
-                                f"第{rnd}轮 实施阶段跳过只读 {action['id']}（连续只读 {no_write_rounds} 轮）", False)
+                    _audit("guard.read_blocked", "guard", "low", f"第{rnd}轮 实施阶段跳过只读 {action['id']}（连续只读 {no_write_rounds} 轮）", False)
                     continue
                 if action["id"] in _READ_ACTIONS:
                     dup = _dup_read(read_cache, action["id"], how, rnd)
@@ -975,9 +993,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                                 read_cache["edit_failed_paths"].discard(_rp)
                             read_cache["dup_streak"] = 0
                             step(f"护栏·第{rnd}轮", f"解除重复读拦截：{dup['label']}（{'edit 失败需核对原文' if _exempt else '连续跳过达 3 次'}）")
-                            store.audit(user.get("username", ""), user.get("name", ""), user.get("dept", ""), page,
-                                        user.get("scope", ""), "guard", "low", "guard.read_dup_exempt",
-                                        f"第{rnd}轮 放行核对读：{dup['label']}", False)
+                            _audit("guard.read_dup_exempt", "guard", "low", f"第{rnd}轮 放行核对读：{dup['label']}", False)
                             dup = None
                     if dup:
                         error = (f"重复读取已跳过：{dup['label']} 已在第{dup['prev_round']}轮读过且文件未改。"
@@ -990,9 +1006,7 @@ def run_round(signal_text, user, page, history=None, emit=None, group_chat=False
                         failed_list.append(f"{action['id']} 重复读取跳过")
                         blocked_any = True
                         _emit(emit, "change", rec)
-                        store.audit(user.get("username", ""), user.get("name", ""), user.get("dept", ""), page,
-                                    user.get("scope", ""), "guard", "low", "guard.read_dup_skipped",
-                                    f"第{rnd}轮 重复读取跳过：{dup['label']}（首次第{dup['prev_round']}轮）", False)
+                        _audit("guard.read_dup_skipped", "guard", "low", f"第{rnd}轮 重复读取跳过：{dup['label']}（首次第{dup['prev_round']}轮）", False)
                         continue
 
             dec = dict(decision)

@@ -124,7 +124,8 @@ def _suggestions(audit):
         _root = os.environ.get("AAO_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         _p = os.path.join(_root, "data", "selfcheck", "last.json")
         if os.path.isfile(_p):
-            _r = json.load(open(_p, encoding="utf-8"))
+            from .common import read_json
+            _r = read_json(_p)
             if not _r.get("ok"):
                 tips.append("最近自检不通过：" + "；".join(str(x) for x in (_r.get("issues") or [])[:3])
                             + "（跑 self.check repair=true 可自动回退）")
@@ -136,7 +137,8 @@ def _suggestions(audit):
         _root2 = os.environ.get("AAO_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         _inc = os.path.join(_root2, "docs", "code_map", "incident.json")
         if os.path.isfile(_inc):
-            _d = json.load(open(_inc, encoding="utf-8"))
+            from .common import read_json
+            _d = read_json(_inc)
             _lat = _d.get("latest") or {}
             if _lat.get("ts"):
                 tips.append(f"最近一次自动回滚 {_lat.get('ts')}：{','.join(_lat.get('changed_files') or [])}"
@@ -166,7 +168,8 @@ def _ui_report(max_age_h=24, run_if_stale=True):
     p = os.path.join(d, "latest.json")
     try:
         if os.path.isfile(p) and (time.time() - os.path.getmtime(p)) < max_age_h * 3600:
-            return json.load(open(p, encoding="utf-8"))
+            from .common import read_json
+            return read_json(p)
     except Exception:  # noqa: BLE001
         pass
     if not run_if_stale:
@@ -184,7 +187,8 @@ def _incidents():
         p = os.path.join(os.environ.get("AAO_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                          "docs", "code_map", "incident.json")
         if os.path.isfile(p):
-            arr = json.load(open(p, encoding="utf-8"))
+            from .common import read_json
+            arr = read_json(p, default=[])
             if isinstance(arr, list):
                 return arr[-10:]
     except Exception:  # noqa: BLE001

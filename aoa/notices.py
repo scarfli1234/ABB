@@ -4,8 +4,6 @@
 - 保留 30 天，init 时顺手清理过期记录；
 - 不做对外推送（不外发邮件/企业微信），只在 AOA 页面里提示；浏览器系统通知由前端在用户授权后本地弹出。
 """
-import datetime as dt
-import sqlite3
 import threading
 import time
 
@@ -14,16 +12,11 @@ from . import store
 _LOCK = threading.Lock()
 KEEP_DAYS = 30
 
-
 def _conn():
-    c = sqlite3.connect(store._db_path(), timeout=10)
-    c.row_factory = sqlite3.Row
-    return c
-
+    return store.conn()
 
 def _now():
-    return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
+    return store.now_str()
 
 def init():
     with _LOCK:
@@ -45,7 +38,6 @@ def init():
         finally:
             c.close()
 
-
 def add(username, page, title, text="", kind="task", link=""):
     """给某个账号记一条站内通知。link 约定：长任务存 chat_id（前端点击会打开对应会话）。"""
     if not username:
@@ -62,7 +54,6 @@ def add(username, page, title, text="", kind="task", link=""):
             return int(cur.lastrowid)
         finally:
             c.close()
-
 
 def list_for(username, limit=20):
     with _LOCK:
@@ -81,7 +72,6 @@ def list_for(username, limit=20):
                       "kind": d.get("kind") or "task", "title": d.get("title") or "",
                       "text": d.get("text") or "", "link": d.get("link") or "", "read": bool(d.get("read"))})
     return {"items": items, "unread": int(unread or 0)}
-
 
 def mark_read(username, notice_id=None):
     """notice_id 为空 → 本人全部标已读；否则只标这一条（只能标自己的）。"""

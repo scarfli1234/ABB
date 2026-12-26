@@ -18,16 +18,17 @@
 铁律：只做「回退/重建/热重载/拉起」这类确定性动作，不发明业务逻辑；
 每次修复写审计（self.healer.*）与 incident 记录；修不好就明确报告「修不了」。
 """
-import datetime as dt
 import importlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
 import time
 
-from . import config, guard
+from . import config
+from .common import now_str
 
 ROOT = os.environ.get("AOA_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HEAL_STATE = os.path.join(ROOT, "data", "selfcheck", "heal_state.json")
@@ -35,7 +36,7 @@ SCAN_LOG = os.path.join(ROOT, "docs", "code_map", "heal.log")
 
 
 def _now():
-    return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return now_str()
 
 
 def _log(msg):
@@ -62,6 +63,16 @@ def load_state():
             return json.load(f) or {}
     except Exception:  # noqa: BLE001
         return {}
+
+
+def remember_heal(r):
+    """把一次自愈结果写进 heal_state.last_heal（health.snapshot 与页面展示用）。"""
+    st = load_state()
+    st["last_heal"] = {
+        "ts": r.get("ts"), "focus": r.get("focus"), "ok": r.get("ok"),
+        "steps": [(s.get("layer"), s.get("ok"), str(s.get("detail"))[:100]) for s in (r.get("steps") or [])],
+    }
+    save_state(st)
 
 
 def save_state(d):
@@ -160,16 +171,20 @@ def _safe_reload(name):
         return False, f"{type(e).__name__}: {e}"
 
 
-def _key_error_module():
-    """找出最近一次未捕获异常来自哪个 aoa 模块（读 server 落盘的 last_error.json）。"""
+def _load_last_error():
+    """server 落盘的最近一次未捕获异常（data/selfcheck/last_error.json），没有则 {}。"""
     p = os.path.join(ROOT, "data", "selfcheck", "last_error.json")
     try:
         with open(p, encoding="utf-8") as f:
-            last = json.load(f) or {}
+            return json.load(f) or {}
     except Exception:  # noqa: BLE001
-        last = {}
+        return {}
+
+
+def _key_error_module():
+    """找出最近一次未捕获异常来自哪个 aoa 模块（读 server 落盘的 last_error.json）。"""
+    last = _load_last_error()
     src = str(last.get("traceback") or last.get("error") or "")
-    import re
     m = re.findall(r"aoa[\\/]([\w]+)\.py", src)
     return m[-1] if m else ""
 
@@ -260,7 +275,6 @@ def heal_plugin(app_name=None):
     d = _pages._apps_dir()
     if not os.path.isdir(d):
         return {"ok": True, "action": "plugin", "detail": "没有自研页面"}
-    from .hands import pages as _pages
     bad = []
     names = [app_name] if app_name else [f[:-5] for f in os.listdir(d) if f.endswith(".html")]
     for n in names:
@@ -281,7 +295,7 @@ def heal_plugin(app_name=None):
             bad.append((n, "<script> 未闭合"))
             continue
         iss, hard = _pages._js_syntax_issues("\n".join(
-            __import__("re").findall(r"<script[^>]*>(.*?)</script>", txt, __import__("re").S)))
+            re.findall(r"<script[^>]*>(.*?)</script>", txt, re.S)))
         if hard:
             bad.append((n, "；".join(iss)[:120]))
     if not bad:

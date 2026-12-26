@@ -7,7 +7,6 @@
 import datetime as dt
 import json
 import re
-import sqlite3
 import threading
 import time
 import uuid
@@ -16,16 +15,11 @@ from . import store
 
 _LOCK = threading.Lock()
 
-
 def _conn():
-    c = sqlite3.connect(store._db_path(), timeout=10)
-    c.row_factory = sqlite3.Row
-    return c
-
+    return store.conn()
 
 def _now():
-    return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
+    return store.now_str()
 
 def init():
     with _LOCK:
@@ -71,7 +65,6 @@ def init():
         finally:
             c.close()
 
-
 def _row(r):
     if not r:
         return None
@@ -81,7 +74,6 @@ def _row(r):
             "updated": d.get("updated") or "", "page": d.get("page") or "personal",
             "ts": float(d.get("updated_ts") or 0)}
 
-
 def auto_title(text, limit=22):
     t = str(text or "")
     t = re.sub(r"\[(?:img|file):[^\]]*\]", "", t)
@@ -90,7 +82,6 @@ def auto_title(text, limit=22):
     if not t:
         return "新对话"
     return t if len(t) <= limit else t[:limit] + "…"
-
 
 def create(username, page, title=""):
     cid = "c_" + uuid.uuid4().hex[:14]
@@ -105,7 +96,6 @@ def create(username, page, title=""):
         finally:
             c.close()
     return {"id": cid, "title": t, "preview": "", "pinned": False, "created": now, "updated": now, "page": page}
-
 
 def list_chats(username, page, limit=60):
     with _LOCK:
@@ -126,7 +116,6 @@ def list_chats(username, page, limit=60):
         out.append(d)
     return out
 
-
 def get(username, chat_id):
     """按 id 取会话（只返回本人、未删除的；别人账号的返回 None）。"""
     cid = str(chat_id or "").strip()
@@ -141,14 +130,12 @@ def get(username, chat_id):
             c.close()
     return _row(r)
 
-
 def ensure(username, page, chat_id=""):
     """有合法 chat_id 就用它；否则新建一条。返回 (chat, created)。"""
     g = get(username, chat_id)
     if g and g.get("page") == page:
         return g, False
     return create(username, page), True
-
 
 def rename(username, chat_id, title):
     t = " ".join(str(title or "").split())[:40] or "新对话"
@@ -163,7 +150,6 @@ def rename(username, chat_id, title):
             c.close()
     return {"ok": ok, "id": chat_id, "title": t} if ok else {"ok": False, "error": "会话不存在或不属于你"}
 
-
 def pin(username, chat_id, pinned):
     with _LOCK:
         c = _conn()
@@ -176,7 +162,6 @@ def pin(username, chat_id, pinned):
             c.close()
     return {"ok": True, "id": chat_id, "pinned": bool(pinned)} if ok else {"ok": False, "error": "会话不存在或不属于你"}
 
-
 def delete(username, chat_id):
     with _LOCK:
         c = _conn()
@@ -188,7 +173,6 @@ def delete(username, chat_id):
         finally:
             c.close()
     return {"ok": True, "id": chat_id} if ok else {"ok": False, "error": "会话不存在或不属于你"}
-
 
 def add_message(username, page, chat_id, role, content, meta=None):
     """写一条消息并更新会话的预览/时间；首条用户消息自动成为会话标题（原名还是「新对话」时）。"""
@@ -211,7 +195,6 @@ def add_message(username, page, chat_id, role, content, meta=None):
             c.close()
     return {"chat_id": chat_id, "title": title, "updated": now}
 
-
 def last_user_message(username, chat_id):
     """取该会话最后一条用户消息原文（重试时用）。"""
     with _LOCK:
@@ -222,7 +205,6 @@ def last_user_message(username, chat_id):
         finally:
             c.close()
     return (r["content"] if r and r["content"] else "")
-
 
 def drop_trailing_assistant(username, chat_id):
     """重试前删掉会话里最后一条助手回复（若它紧跟在最后一条用户消息之后），避免历史里重复一问两答。"""
@@ -239,13 +221,11 @@ def drop_trailing_assistant(username, chat_id):
         finally:
             c.close()
 
-
 def _like(q):
     s = str(q or "")
     for ch in ("\\", "%", "_"):
         s = s.replace(ch, "\\" + ch)
     return "%" + s + "%"
-
 
 def _snippet(text, q, width=34):
     t = " ".join(str(text or "").split())
@@ -257,7 +237,6 @@ def _snippet(text, q, width=34):
     a = max(0, i - width)
     b = min(len(t), i + len(q) + width + 16)
     return ("…" if a > 0 else "") + t[a:b] + ("…" if b < len(t) else "")
-
 
 def search(username, q, limit=40):
     """在自己的历史会话里搜（标题/预览 + 全部消息内容），返回会话 + 命中片段 + 命中条数。"""
@@ -292,7 +271,6 @@ def search(username, q, limit=40):
             c.close()
     return out
 
-
 def messages(username, chat_id, limit=40):
     """取某条会话最近 limit 条消息（正序返回，meta 解析为 dict）。"""
     with _LOCK:
@@ -314,7 +292,6 @@ def messages(username, chat_id, limit=40):
 
 _STOP = set("的了吗呢吧啊是在有和与及或就都也还我你他她它们这那哪个什么怎么怎样如何可以能否要不要一下一些请帮我给把对向从到为以于将关于")
 
-
 def _keys(text):
     """抽几个短关键词（英文/数字整词 + 中文 2-gram），用于找历史里类似问法。"""
     t = str(text or "").strip().lower()
@@ -331,7 +308,6 @@ def _keys(text):
             if g not in out:
                 out.append(g)
     return out[:16]
-
 
 def similar_count(username, text, exclude_text=None):
     """统计历史上「同一类问法」（关键词命中 ≥2 个）出现过几次；返回 (次数, 最近示例列表)。

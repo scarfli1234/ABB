@@ -5,18 +5,13 @@
 """
 import datetime as dt
 import hashlib
-import sqlite3
 
 from . import store
 
 MAX_ANSWER = 1500
 
-
 def _conn():
-    c = sqlite3.connect(store._db_path(), timeout=10)
-    c.row_factory = sqlite3.Row
-    return c
-
+    return store.conn()
 
 def init():
     c = _conn()
@@ -36,11 +31,9 @@ def init():
     finally:
         c.close()
 
-
 def _key(username, chat_id, answer):
     raw = f"{username}|{chat_id}|{str(answer or '')[:400]}"
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:24]
-
 
 def add(username, chat_id, rating, answer, question="", page="personal"):
     try:
@@ -66,7 +59,6 @@ def add(username, chat_id, rating, answer, question="", page="personal"):
         c.close()
     return {"ok": True, "rating": r}
 
-
 def rating_for(username, chat_id, answer):
     key = _key(username, chat_id, answer)
     c = _conn()
@@ -75,7 +67,6 @@ def rating_for(username, chat_id, answer):
     finally:
         c.close()
     return int(row["rating"]) if row else 0
-
 
 def summary(limit=60):
     c = _conn()

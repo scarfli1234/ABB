@@ -14,15 +14,14 @@
 - 审计：每次入站/出站记 audit（federation.*）
 - 能力不对等：出站只是问对方，对方答什么不保证；返回去要标注来源（peer + 时间）
 """
-import datetime as dt
 import json
 import os
-import re
 import threading
 import time
 import urllib.request
 
 from . import config, llm, store
+from .common import now_str
 
 _LOCK = threading.Lock()
 MAX_QUESTION_CHARS = 1200
@@ -33,7 +32,7 @@ _RL = {}          # token/ip → [timestamps]
 
 
 def _now():
-    return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return now_str()
 
 
 def _cfg():
@@ -179,7 +178,6 @@ def status():
 #   A 输入这个码 → A 记下 B 的 url+token（A 就能问 B 了）；同时 A 把自己的 url+token 也给 B
 #   （B 也就能问 A）。邀请码一次性、有效期 10 分钟、用后作废。
 import base64
-import hashlib
 import secrets as _secrets
 
 _WELCOME_TTL = 600   # 邀请码有效期（秒）
@@ -211,7 +209,8 @@ def _b64u(raw):
 
 
 def _unb64u(s):
-    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+    from .auth import _unb64
+    return _unb64(s)
 
 
 def my_url():

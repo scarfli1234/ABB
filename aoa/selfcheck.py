@@ -23,15 +23,14 @@
     python -m aoa.selfcheck --quick      # 跳过页面 JS 检查（无 node 时自动跳）
 """
 import argparse
-import datetime as dt
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
 
 from . import config, guard
+from .common import now_str
 
 ROOT = os.environ.get("AOA_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEY_IDS = ("loginView", "appView", "setModal", "msgs", "inp")
@@ -39,7 +38,7 @@ LOG_PATH = os.path.join(ROOT, "docs", "code_map", "selfcheck.log")
 
 
 def _now():
-    return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return now_str()
 
 
 def _log(msg):
@@ -353,7 +352,8 @@ def _write_incident(actions, still_bad, before_issues):
         hist = []
         if os.path.isfile(p):
             try:
-                old = json.load(open(p, encoding="utf-8"))
+                from .common import read_json
+                old = read_json(p, default={})
                 hist = old.get("history") or []
             except Exception:  # noqa: BLE001
                 hist = []

@@ -6,12 +6,12 @@
 import json
 
 from .. import mcp
-from . import register_action
-from .util import HandError, clip, parse_args, pick_any
+from . import register_action, as_dict
+from .util import HandError, clip, pick_any
 
 
 def _d(args):
-    return parse_args(args) if isinstance(args, str) else (dict(args) if isinstance(args, dict) else {})
+    return as_dict(args) if isinstance(args, str) else (dict(args) if isinstance(args, dict) else {})
 
 
 def _run_servers(ctx, args):

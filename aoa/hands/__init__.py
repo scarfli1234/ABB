@@ -11,12 +11,33 @@ import os
 _ACTIONS = {}
 _ALIAS = {}
 _LOAD_ERRORS = {}
+_DISCOVER_CACHE = None
 _LOADED = False
 
 SCOPE_RANK = {"self": 0, "dept": 1, "all": 2}
 HANDS = ("status", "logs", "procs", "netdiag", "netwatch", "alerts", "approvals", "ssh_exec",
          "pages", "files", "host", "selfmem", "signals_ctl", "selfaudit",
          "websearch", "tools", "grouppage", "limits", "mcp", "pc", "pref", "remind", "deliver", "federation", "skills", "habit", "updates", "textfind", "selfcfg")
+
+
+def as_dict(args):
+    """把手参数统一成 dict（None/字符串/JSON/自然语言都能吃）。各手模块直接调它，别各写一份 _d。"""
+    from .util import parse_args
+    return parse_args(args) if args is not None else {}
+
+
+def user_of(ctx):
+    """从 ctx 里取当前用户（dict）。各手模块直接调它，别各写一份 _user。"""
+    u = (ctx or {}).get("user") or {}
+    return u if isinstance(u, dict) else {}
+
+
+def require_admin(ctx, what="执行此操作"):
+    """仅管理员（scope=all）可用；否则抛 HandError。各手模块直接调它，别各写一份 _require_admin。"""
+    from .util import HandError
+    u = user_of(ctx)
+    if str(u.get("scope") or (ctx or {}).get("scope") or "self") != "all":
+        raise HandError(f"仅管理员（数据范围 scope=all）可{what}")
 
 
 def _norm(s):
@@ -40,12 +61,16 @@ def register_action(meta):
             _ALIAS[str(a).strip().lower()] = aid
 
 
-def _discover():
+def _discover(force=False):
     """自动发现 hands/ 下所有子模块（新模块 = 放一个文件即可，无需改 HANDS）。
 
     保留 HANDS 里的顺序优先（向后兼容）；目录里新增的 .py 自动追加在后。
     跳过以下划线开头的（__init__/私有工具）和 util（工具模块，靠别人 import）。
+    结果有缓存：热插拔新模块后调用 _discover(force=True) 或 hands.reload() 刷新。
     """
+    global _DISCOVER_CACHE
+    if _DISCOVER_CACHE is not None and not force:
+        return list(_DISCOVER_CACHE)
     names = list(HANDS)
     try:
         d = os.path.dirname(os.path.abspath(__file__))
@@ -57,7 +82,20 @@ def _discover():
                 names.append(name)
     except Exception:  # noqa: BLE001
         pass
+    _DISCOVER_CACHE = list(names)
     return names
+
+
+def reload(clear=False):
+    """热插拔支持：清掉发现缓存（clear=True 时同时清空已注册动作再重载）。"""
+    global _LOADED, _DISCOVER_CACHE
+    _DISCOVER_CACHE = None
+    if clear:
+        _ACTIONS.clear()
+        _ALIAS.clear()
+        _LOAD_ERRORS.clear()
+        _LOADED = False
+    load_all()
 
 
 def load_all():

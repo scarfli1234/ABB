@@ -4,19 +4,14 @@ import os
 import platform
 import shutil
 import socket
-import subprocess
 
 from .. import config
 from . import register_action
-from .util import HandError
 
 
 def _run(argv, timeout=5):
-    try:
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
-        return (r.stdout or "").strip()
-    except Exception:  # noqa: BLE001
-        return ""
+    from ..common import run_quiet
+    return run_quiet(argv, timeout)
 
 
 def _uptime():

@@ -17,7 +17,7 @@ def _run_inspect(ctx, args):
     u = (ctx or {}).get("user") or {}
     if str(u.get("scope") or (ctx or {}).get("scope") or "self") != "all":
         raise HandError("审计记录含全部账号，仅管理员可自查")
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     try:
         days = max(1, min(30, int(float(pick_any(d, "days", "天", "近几天") or 1))))
     except Exception:  # noqa: BLE001
@@ -71,7 +71,6 @@ register_action({
 
 def _run_review(ctx, args):
     """空闲自省报告（只读）：做过什么 / 对话 / 未完成任务 / 改进建议"""
-    import json
     import os
     from .. import config
     u = (ctx or {}).get("user") or {}
@@ -82,7 +81,8 @@ def _run_review(ctx, args):
     if not os.path.isfile(p):
         raise HandError("尚无空闲自省报告，可等空闲时 cron 生成，或运行 python3 -m aoa.idle_review --force")
     try:
-        r = json.load(open(p, encoding="utf-8"))
+        from ..common import read_json
+        r = read_json(p)
     except Exception as e:  # noqa: BLE001
         raise HandError(f"报告解析失败：{e}") from None
     a = r.get("audit") or {}
@@ -129,7 +129,7 @@ register_action({
 
 def _run_selfcheck(ctx, args):
     from .. import selfcheck
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     rep = bool(pick_any(d, "repair", "修复", "自愈") or False)
     r = selfcheck.run(repair_mode=rep)
     lines = ["自检结果：" + ("通过" if r.get("ok") else "有问题")]

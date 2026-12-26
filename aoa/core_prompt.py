@@ -164,7 +164,8 @@ def _last_incident():
         p = _os.path.join(root, "docs", "code_map", "incident.json")
         if not _os.path.isfile(p):
             return ""
-        arr = _json.load(open(p, encoding="utf-8"))
+        from .common import read_json as _rjson
+        arr = _rjson(p, default=[])
         if not isinstance(arr, list) or not arr:
             return ""
         rec = arr[-1]
@@ -345,6 +346,9 @@ def _sys_b(max_changes, max_rounds=8, rnd=1, explore_rounds=3):
         "所以你不必为格式提心吊胆、也别为它反复重试；按标准 JSON 输出即可，把注意力留给判断与动作本身。"
         "how 直接写 JSON 对象最好（写成 JSON 字符串也兼容）；字段名和动作 ID 用标准写法。单轮输出有 token 上限："
         "改已有文件用 files.edit 小块替换（old_string→new_string，一次 1-2 处）更稳，整文件重写大文件容易被截断；真被截断（finish=length）时下轮拆小块继续。\n"
+        "  · 同一个文件要改多处时，**一次 files.edit 传 edits:[{old,new},{old,new}]**（批量替换）比来回多次更省轮次、更不容易撞输出上限；\n"
+        "  · 要改的是**自研整页**（assets/grpapps/<name>.html）时优先 `page.app_patch`（edits 小块补丁 / append 追加到 </body> 前），"
+        "别动辄 page.app_write 整页重写——整页重写最容易在单次输出上限处截断；\n"
         "6. 权限与数据范围：账号数据范围决定你能看/做哪些动作（可用动作目录已按账号范围过滤，管理员 scope=all 在任何页面都能用全部读动作）；"
         "页面决定归属——个人页只影响自己，部门页限本部门（部门负责人可改），公司页限管理员可改。越界会被程序拒绝，请说明需要什么权限/切到哪页。\n"
         + ("6b. **权限提醒（公司环境，重要）**：这里是多人组织，你和当前登录人不是同一个人——每次要动别人的东西前先想三件事："

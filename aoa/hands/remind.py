@@ -3,16 +3,16 @@
 到点由 aoa.reminders 后台线程写一条站内通知（顶栏铃铛）；只能操作自己的提醒。
 """
 from .. import reminders
-from . import register_action
-from .util import HandError, clip, parse_args, pick_any
+from . import register_action, user_of, as_dict
+from .util import HandError, clip, pick_any
 
 
 def _d(args):
-    return parse_args(args) if not isinstance(args, dict) else dict(args)
+    return as_dict(args)
 
 
 def _user(ctx):
-    return (ctx or {}).get("user") or {}
+    return user_of(ctx)
 
 
 def _run_add(ctx, args):

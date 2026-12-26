@@ -4,7 +4,7 @@
   改的是显示名（features.skill_names），机制不变；可在环境确定后按场景重新命名。
 - skill.list：看当前所有技能槽的名字与机制。
 """
-from .. import config, store
+from .. import config
 from . import register_action
 from .util import HandError, parse_args, pick_any
 
@@ -27,7 +27,7 @@ def _run_rename(ctx, args):
     u = (ctx or {}).get("user") or {}
     if str(u.get("scope") or (ctx or {}).get("scope") or "") != "all":
         raise HandError("仅管理员/所有者可改技能名")
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     key = str(pick_any(d, "key", "slot", "id", "技能", "键") or "").strip()
     new = str(pick_any(d, "name", "label", "new_name", "title", "名字", "新名字", "显示名") or "").strip()[:20]
     if not key:
@@ -53,7 +53,7 @@ def _run_rename(ctx, args):
 
 
 def _preview_rename(ctx, args):
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     key = str(pick_any(d, "key", "slot", "id", "技能", "键") or "")
     new = str(pick_any(d, "name", "label", "new_name", "title", "名字", "新名字", "显示名") or "")
     slot = DEFAULT_SLOTS.get(key, {})

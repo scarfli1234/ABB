@@ -14,7 +14,6 @@ run 三种模式（都尽量不耗模型算力）：
   {"agent_tool": true, "desc": "给员工看的一句话说明", "tags": "报销,请假", "run": {...}, "calls": 0}
 """
 import ast
-import datetime as dt
 import json
 import math
 import re
@@ -45,7 +44,8 @@ _FUNCS = {
 # ------------------------------------------------------------------ 清洗
 
 def _one(v, limit):
-    return " ".join(str(v if v is not None else "").split())[:limit]
+    from .common import one_line
+    return one_line(v, limit)
 
 
 def _txt(v, limit):

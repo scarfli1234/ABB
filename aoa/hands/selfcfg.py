@@ -10,7 +10,6 @@ import datetime as dt
 import hashlib
 import json
 import os
-import shutil
 
 from .. import config, guard, store
 from . import register_action
@@ -65,7 +64,7 @@ def _atomic_json(path, data):
 
 def _run_config_set(ctx, args):
     _require_admin(ctx, "修改自身配置")
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     if isinstance(d.get("how"), (dict, str)):
         inner = parse_args(d["how"])
         if isinstance(inner, dict):
@@ -141,7 +140,7 @@ def get_policy():
 
 def _run_check_policy(ctx, args):
     _require_admin(ctx, "调整自检策略")
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     p = policy_path()
     if str(pick_any(d, "reset", "恢复默认", "默认") or "").lower() in ("1", "true", "yes", "是"):
         cur = json.loads(json.dumps(DEFAULT_POLICY))
@@ -262,7 +261,7 @@ def _core_backup(path, rel, old_bytes, why, consequences, snapshot):
 
 
 def _core_override(ctx, args, preview_only=False):
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     raw = pick_any(d, "path", "file", "文件", "路径") or ""
     if not raw:
         raise HandError("需要 path（核心文件路径，如 aoa/guard.py）")
@@ -340,7 +339,7 @@ def _resolve_relative(raw):
 
 def _run_impact(ctx, args):
     from .. import impact
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     target = pick_any(d, "module", "path", "file", "key", "动作", "模块", "配置")
     aid = pick_any(d, "action", "动作名")
     if aid:

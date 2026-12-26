@@ -15,8 +15,8 @@ import sys
 import time
 
 from .. import config, guard
-from . import register_action
-from .util import HandError, clip, parse_args, pick_any, redact
+from . import register_action, require_admin
+from .util import HandError, parse_args, pick_any, redact
 
 _SKIP_DIRS = {"__pycache__", ".git", "node_modules"}
 _BINARY_EXT = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".ttf", ".woff", ".woff2", ".zip", ".gz", ".tar",
@@ -402,8 +402,7 @@ def _is_admin(ctx):
 
 
 def _require_admin(ctx, what):
-    if not _is_admin(ctx):
-        raise HandError(f"仅管理员（数据范围 scope=all）可{what}")
+    require_admin(ctx, what)
 
 
 def _max_write():
@@ -629,31 +628,11 @@ def _run_write(ctx, args):
                if rel.endswith(".py") else "。"))
 
 
-def _run_edit(ctx, args):
-    _require_admin(ctx, "改代码/编辑文件")
-    d = _arg_text(args)
-    raw = pick_any(d, "path", "file", "文件", "路径") or ""
-    if not raw:
-        raise HandError("需要 path（要修改的文件）")
-    old = pick_any(d, "old", "old_string", "old_text", "old_content", "find", "from", "source",
-                   "原内容", "替换前", "旧内容", "原文", "旧", "查找")
-    new = pick_any(d, "new", "new_string", "new_text", "new_content", "to", "replace", "target",
-                   "replacement", "新内容", "替换后", "新", "替换为")
-    if old is None or new is None:
-        raise HandError('需要 old 与 new 两个字符串参数：{"path":"...","old":"原文片段","new":"新片段"}')
-    old, new = str(old), str(new)
-    if old == "":
-        raise HandError("old 不能为空（新增内容请用 files.write 或给出包含上下文的 old）")
-    p, rel = _resolve(raw)
-    if not os.path.isfile(p):
-        raise HandError(f"文件不存在: {raw}")
-    with open(p, "r", encoding="utf-8", errors="strict") as f:
-        text = f.read()
-    replace_all = str(pick_any(d, "replace_all", "all", "全部") or "").strip().lower() in ("1", "true", "yes", "是", "全部")
+def _find_match(text, old):
+    """在文本里找 old 片段：先精确，再容差（忽略空白/换行差异）。返回 (target, tolerant_note)。"""
     target = old
     tolerant = ""
     if target not in text:
-        # 程序兜底：容忍缩进/空白/换行差异（模型常把原文手抄得不完全一致）
         chars, idx = [], []
         for i, c in enumerate(text):
             if not c.isspace():
@@ -665,16 +644,62 @@ def _run_edit(ctx, args):
             a, b = idx[start], idx[start + len(needle) - 1] + 1
             target = text[a:b]
             tolerant = "（程序容差匹配：忽略空白/换行差异）"
-    cnt = text.count(target)
-    if cnt == 0:
-        hint = ""
-        first = old.strip().split("\n")[0][:28]
-        if first and first in text:
-            hint = f"；首行「{first}」出现在第 {text[:text.index(first)].count(chr(10)) + 1} 行，上下文可能已变"
-        raise HandError(f"未在 {rel} 中找到 old 片段（{len(old)} 字符）；请先 files.read 确认原文{hint}")
-    if cnt > 1 and not replace_all:
-        raise HandError(f"old 片段在 {rel} 中出现 {cnt} 次，请给更长的上下文，或传 replace_all=true")
-    out = text.replace(target, new) if replace_all else text.replace(target, new, 1)
+    return target, tolerant
+
+
+def _apply_edits(text, edits, rel):
+    """按顺序应用一批片段替换（每项 {old,new,replace_all?}）。返回 (new_text, notes)。
+    任何一项失败都抛 HandError（并带定位提示），不写半截。"""
+    out = text
+    notes = []
+    for i, e in enumerate(edits):
+        old = str(e.get("old") or "")
+        new = str(e.get("new") if e.get("new") is not None else "")
+        if old == "":
+            raise HandError(f"第 {i + 1} 处修改的 old 为空（新增内容请用 files.write 或带上下文的 old）")
+        replace_all = bool(e.get("replace_all"))
+        target, tolerant = _find_match(out, old)
+        cnt = out.count(target)
+        if cnt == 0:
+            hint = ""
+            first = old.strip().split("\n")[0][:28]
+            if first and first in out:
+                hint = f"；首行「{first}」出现在第 {out[:out.index(first)].count(chr(10)) + 1} 行，上下文可能已变"
+            raise HandError(f"第 {i + 1} 处：未在 {rel} 中找到 old 片段（{len(old)} 字符）；请先 files.read 确认原文{hint}")
+        if cnt > 1 and not replace_all:
+            raise HandError(f"第 {i + 1} 处：old 片段在 {rel} 中出现 {cnt} 次，请给更长的上下文，或传 replace_all=true")
+        out = out.replace(target, new) if replace_all else out.replace(target, new, 1)
+        notes.append(f"第{i + 1}处：{cnt} 处{'全替换' if replace_all else '首处'}，{len(target)} → {len(new)} 字符{tolerant}")
+    return out, notes
+
+
+def _run_edit(ctx, args):
+    _require_admin(ctx, "改代码/编辑文件")
+    d = _arg_text(args)
+    raw = pick_any(d, "path", "file", "文件", "路径") or ""
+    if not raw:
+        raise HandError("需要 path（要修改的文件）")
+    edits = pick_any(d, "edits", "changes", "patches", "替换列表", "多处", "批量") or []
+    if not isinstance(edits, list):
+        raise HandError('edits 应是数组：[{"old":"原文","new":"新片段"}, ...]')
+    single_old = pick_any(d, "old", "old_string", "old_text", "old_content", "find", "from", "source",
+                          "原内容", "替换前", "旧内容", "原文", "旧", "查找")
+    single_new = pick_any(d, "new", "new_string", "new_text", "new_content", "to", "replace", "target",
+                          "replacement", "新内容", "替换后", "新", "替换为")
+    if single_old is not None or single_new is not None:
+        if single_old is None or single_new is None:
+            raise HandError('需要 old 与 new 两个字符串参数：{"path":"...","old":"原文片段","new":"新片段"}')
+        edits = list(edits) + [{"old": str(single_old), "new": str(single_new),
+                                "replace_all": bool(pick_any(d, "replace_all", "all", "全部")
+                                                    and str(pick_any(d, "replace_all", "all", "全部")).strip().lower() in ("1", "true", "yes", "是", "全部"))}]
+    if not edits:
+        raise HandError('需要 old/new（单处）或 edits（多处替换数组）: {"path":"...","old":"原文","new":"新片段"} 或 {"path":"...","edits":[{"old":"...","new":"..."}]}')
+    p, rel = _resolve(raw)
+    if not os.path.isfile(p):
+        raise HandError(f"文件不存在: {raw}")
+    with open(p, "r", encoding="utf-8", errors="strict") as f:
+        text = f.read()
+    out, notes = _apply_edits(text, edits, rel)
     # 长度检查：files.edit 是「改一小块」，不该拿绝对上限去卡一个本来就大的文件
     # （比如 ui.py 22 万字符 > 20 万上限，但它是合法存在的文件，必须能改）。
     # 规则：改完不能让文件比原来大很多（防把文件改爆）；原本就超限的文件允许改。
@@ -685,7 +710,7 @@ def _run_edit(ctx, args):
     _protect_core(rel, out, p)
     _protect_content(rel, out)
     sid = _safe_write(p, rel, out)
-    return (f"已修改 {rel}（{cnt} 处{'全替换' if replace_all else '首处'}，{len(text)} → {len(out)} 字符）{tolerant}"
+    return (f"已修改 {rel}（{len(edits)} 处，{len(text)} → {len(out)} 字符）" + "；".join(notes)
             + (f"；写前快照 {sid}，可 files.revert 回退" if sid else "")
             + ("。已通过语法+导入校验（含内嵌 JS 语法校验）；如需生效请调用 sys.restart。" if rel.endswith(".py") else "。"))
 
@@ -818,8 +843,8 @@ register_action({
 register_action({
     "id": "files.edit", "label": "编辑文件（按片段替换）", "aliases": ["改代码", "修改代码", "编辑文件", "patch", "替换片段", "改文件"],
     "hand": "files", "kind": "write", "risk": "high", "min_scope": "self", "admin_only": True,
-    "desc": "（仅管理员）在部署根目录下的文件里把 old 片段替换为 new（默认只替换唯一一处，多处须 replace_all=true）；程序容忍空白/换行差异并兼容 from/to、find/replace 等别名；写前快照，.py 语法+导入+内嵌 JS 校验失败自动还原；改完 sys.restart 生效",
-    "params": 'how 用 JSON：{"path":"aoa/hands/pages.py","old":"原文片段","new":"新片段"}；先 files.read 确认原文',
+    "desc": "（仅管理员）在部署根目录下的文件里把 old 片段替换为 new；支持单块 {old,new} 或一次批量 edits:[{old,new,replace_all}]（多块一次写完、只拍一次快照，不用多次往返）；程序容忍空白/换行差异并兼容 from/to、find/replace 等别名；写前快照，.py 语法+导入+内嵌 JS 校验失败自动还原；改完 sys.restart 生效",
+    "params": 'how 用 JSON：{"path":"aoa/hands/pages.py","old":"原文片段","new":"新片段"} 或 {"path":"...","edits":[{"old":"...","new":"..."},{"old":"...","new":"..."}]}；先 files.read 确认原文',
     "preview": _preview_write, "run": _run_edit,
 })
 register_action({

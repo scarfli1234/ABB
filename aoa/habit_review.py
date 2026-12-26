@@ -14,7 +14,6 @@ import argparse
 import datetime as dt
 import json
 import os
-import sys
 
 from . import config
 
@@ -183,7 +182,8 @@ def latest(username):
     try:
         p = _out_path(username)
         if os.path.isfile(p):
-            return json.load(open(p, encoding="utf-8"))
+            from .common import read_json
+            return read_json(p)
     except Exception:  # noqa: BLE001
         pass
     return None

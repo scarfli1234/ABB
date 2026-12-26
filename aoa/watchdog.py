@@ -12,12 +12,12 @@ healer 只能在「ABB 自己还活着」时修自己；如果 ABB 进程整个�
 铁律：只做「探活 + 拉起」，不碰业务数据、不改配置；每次动作写 docs/code_map/watchdog.log。
 """
 import argparse
-import datetime as dt
 import json
 import os
 import subprocess
 import sys
 import time
+from .common import now_str
 import urllib.request
 
 ROOT = os.environ.get("AOA_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -26,7 +26,7 @@ STATE = os.path.join(ROOT, "data", "watchdog_state.json")
 
 
 def _now():
-    return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return now_str()
 
 
 def _log(msg):

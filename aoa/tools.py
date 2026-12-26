@@ -7,11 +7,8 @@
   - 在职授权：他人页面/工具默认私有；本人可 shared_with 指定部门负责人可见（只读）；
   - 查看权限：本人永远可看自己；部门负责人可看本部门离职员工的工具；管理员可看全部。
 """
-import datetime as dt
-import json
-import os
 
-from . import config, org, rbac, store
+from . import org, store
 
 # 离职/停用的 status 判定（组织人员 status）
 _OUT_STATUS = {"SUSPENDED", "DISABLED", "LEFT", "RESIGNED", "INACTIVE"}

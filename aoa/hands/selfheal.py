@@ -9,7 +9,7 @@
 """
 from .. import healer, health
 from . import register_action
-from .util import HandError, parse_args, pick_any
+from .util import parse_args, pick_any
 
 
 def _run_self_health(ctx, args):
@@ -39,16 +39,13 @@ register_action({
 
 
 def _run_self_heal(ctx, args):
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     focus = pick_any(d, "focus", "层级", "层面", "what", "目标")
     r = healer.self_heal(focus)
     steps = r.get("steps") or []
     # 记入 heal_state 的 last_heal，供 health.snapshot / 页面显示
     try:
-        st = healer.load_state()
-        st["last_heal"] = {"ts": r.get("ts"), "focus": r.get("focus"), "ok": r.get("ok"),
-                           "steps": [(s.get("layer"), s.get("ok"), str(s.get("detail"))[:100]) for s in steps]}
-        healer.save_state(st)
+        healer.remember_heal(r)
     except Exception:  # noqa: BLE001
         pass
     lines = ["自我修复：" + ("完成" if r.get("ok") else "部分未成功")]
@@ -59,7 +56,7 @@ def _run_self_heal(ctx, args):
 
 
 def _preview_self_heal(ctx, args):
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     focus = pick_any(d, "focus", "层级", "层面", "what", "目标") or "all"
     return (f"按层自我修复（focus={focus}）：服务拉起 / 界面回退重载 / 页面配置 / 自研页面停用 / 模块热重载 / 记忆重建",
             "只做确定性动作（回退/重建/热重载/拉起），写审计 self.healer；可用 files.revert 退回被回退的文件")
@@ -80,7 +77,7 @@ def _run_app_health(ctx, args):
     from ..hands import pages as _pages
     import os
     import re
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     name = str(pick_any(d, "name", "id", "名字", "名称") or "").strip()
     base = _pages._apps_dir()
     names = [name] if name else [f[:-5] for f in os.listdir(base) if f.endswith(".html")]

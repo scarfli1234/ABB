@@ -8,12 +8,12 @@ import os
 import time
 
 from .. import config, guard, memory
-from . import register_action
-from .util import HandError, parse_args, pick_any
+from . import register_action, user_of, as_dict
+from .util import HandError, pick_any
 
 
 def _user(ctx):
-    return (ctx or {}).get("user") or {}
+    return user_of(ctx)
 
 
 def _is_admin(ctx):
@@ -29,11 +29,7 @@ def _writable(ctx, name):
 
 
 def _d(args):
-    if isinstance(args, dict):
-        d = {k: v for k, v in args.items() if k != "_raw"}
-        if d:
-            return d
-    return parse_args(args)
+    return as_dict(args)
 
 
 def _name_of(d):

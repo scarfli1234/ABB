@@ -20,7 +20,7 @@
 import copy
 import re
 
-from .. import config, store
+from .. import store
 from . import register_action
 from .util import HandError, parse_args, pick_any
 
@@ -1358,6 +1358,97 @@ register_action({
             "魔改面板、任意小工具；写完后用 page.widget_add type=iframe url=/grpapp/<name> 挂到页面。写前自动快照。",
     "params": 'how 用 JSON：{"name":"pixel","html":"<!DOCTYPE html>..."}',
     "preview": _preview_app_write, "run": _run_app_write,
+})
+def _app_path(name):
+    import os
+    return os.path.join(_apps_dir(), name + ".html")
+
+
+def _app_read(name):
+    import os
+    fp = _app_path(name)
+    if not os.path.isfile(fp):
+        raise HandError(f"自研页不存在：assets/grpapps/{name}.html（先用 page.app_write 创建）")
+    with open(fp, "r", encoding="utf-8", errors="replace") as f:
+        return fp, f.read()
+
+
+def _app_write_text(name, html):
+    """把补丁后的整页 HTML 写回（复用 app_write 的同一套校验：截断/script 闭合/JS 语法/自动修引号）。"""
+    low = html.lower()
+    if "<html" in low and "</html>" not in low:
+        raise HandError("补丁后 html 缺少 </html>（被截断或删多了），未写入")
+    if low.count("<script") > low.count("</script>"):
+        raise HandError("补丁后 html 的 <script> 没有闭合，未写入")
+    html, _fixed = _fix_js_strings(html)
+    import re as _re
+    for _m in _re.finditer(r"<script[^>]*>(.*?)</script>", html, _re.S | _re.I):
+        _js = _m.group(1)
+        if _js.strip():
+            _iss, _hard = _js_syntax_issues(_js)
+            if _hard:
+                raise HandError("补丁后 HTML 里的 <script> 有语法错误，未写入：\n" + "\n".join("- " + x for x in _iss))
+    fp = _app_path(name)
+    with open(fp, "w", encoding="utf-8", newline="\n") as f:
+        f.write(html)
+    return fp, html
+
+
+def _run_app_patch(ctx, args):
+    """对自研整页做小块补丁：edits 数组 [{old,new}] 或单块 {old,new}；还有 append（追加到 </body> 前）。"""
+    args = parse_args(args)
+    name = str(pick_any(args, "name", "id", "名字", "名称") or "").strip()
+    if not name or not APP_NAME_RE.match(name):
+        raise HandError('page.app_patch 需要 name（例如 {"name":"pixel"}）')
+    edits = pick_any(args, "edits", "changes", "patches", "替换列表", "多处", "批量") or []
+    if not isinstance(edits, list):
+        raise HandError('edits 应是数组：[{"old":"原文","new":"新片段"}, ...]')
+    single_old = pick_any(args, "old", "old_string", "old_text", "find", "from", "原文", "旧内容")
+    single_new = pick_any(args, "new", "new_string", "new_text", "to", "replace", "新内容", "替换为")
+    if single_old is not None or single_new is not None:
+        if single_old is None or single_new is None:
+            raise HandError('需要 old 与 new，或 edits 数组')
+        edits = list(edits) + [{"old": str(single_old), "new": str(single_new),
+                                "replace_all": bool(pick_any(args, "replace_all", "all", "全部"))}]
+    fp, text = _app_read(name)
+    if edits:
+        from .files import _apply_edits
+        out, notes = _apply_edits(text, [{**e} for e in edits], f"assets/grpapps/{name}.html")
+    else:
+        out, notes = text, []
+    app = pick_any(args, "append", "add", "追加", "追加内容")
+    if app is not None:
+        seg = str(app)
+        idx = out.lower().rfind("</body>")
+        if idx < 0:
+            out = out + "\n" + seg
+        else:
+            out = out[:idx] + "\n" + seg + "\n" + out[idx:]
+        notes.append(f"追加 {len(seg)} 字符（</body> 前）")
+    if not edits and app is None:
+        raise HandError('没有可应用的修改：给 edits / old+new / append 之一')
+    if out == text:
+        return f"自研页 assets/grpapps/{name}.html 无变化（补丁内容和原文一致）"
+    _app_write_text(name, out)
+    from .. import guard
+    try:
+        sid = guard.snapshot_file(fp)
+    except Exception:  # noqa: BLE001
+        sid = None
+    return (f"已补丁自研页 assets/grpapps/{name}.html（{len(text)} → {len(out)} 字符）" + "；".join(notes)
+            + (f"；写前快照 {sid}" if sid else "") + "。访问 /grpapp/" + name)
+
+
+register_action({
+    "id": "page.app_patch", "label": "补丁自研整页（小块改，不重写整页）",
+    "aliases": ["自研页补丁", "改自研页", "整页补丁", "app_patch", "page.app_patch", "修页面"],
+    "hand": "pages", "kind": "write", "risk": "medium", "min_scope": "self", "admin_only": True,
+    "desc": "（仅管理员）对自研整页 assets/grpapps/<name>.html 做小块补丁：edits=[{old,new}] 多处替换、或 {old,new} 单处、"
+            "或 append 追加到 </body> 前；改完自动做截断/script 闭合/JS 语法校验（不过不写），写前快照。"
+            "比 page.app_write 整页重写省 token、不易截断",
+    "params": 'how 用 JSON：{"name":"pixel","edits":[{"old":"原文","new":"新片段"}]} 或 {"name":"pixel","old":"...","new":"..."} 或 {"name":"pixel","append":"<script>...</script>"}',
+    "preview": lambda ctx, args: (f"补丁自研页 {pick_any(parse_args(args), 'name', 'id', '名字', '名称')}", "写前快照；可 files.revert 回退"),
+    "run": _run_app_patch,
 })
 register_action({
     "id": "page.app_remove", "label": "删除自研整页",

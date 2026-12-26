@@ -5,20 +5,16 @@
 reset 恢复 config.json 的 loop 基线。基线本身不在这里改（避免模型改坏 config）。
 """
 from .. import limits
-from . import register_action
-from .util import HandError, parse_args
+from . import register_action, user_of, as_dict
+from .util import HandError
 
 
 def _d(args):
-    if isinstance(args, dict):
-        d = {k: v for k, v in args.items() if k != "_raw"}
-        if d:
-            return d
-    return parse_args(args)
+    return as_dict(args)
 
 
 def _user(ctx):
-    return (ctx or {}).get("user") or {}
+    return user_of(ctx)
 
 
 def _run_show(ctx, args):

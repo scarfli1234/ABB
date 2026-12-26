@@ -7,11 +7,8 @@ from .util import HandError, blob, pick, rx
 
 
 def _sh(argv, timeout=6):
-    try:
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
-        return (r.stdout or "").strip()
-    except Exception:  # noqa: BLE001
-        return ""
+    from ..common import run_quiet
+    return run_quiet(argv, timeout)
 
 
 def _run_list(ctx, args):

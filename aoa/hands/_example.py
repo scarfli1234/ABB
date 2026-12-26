@@ -24,7 +24,7 @@ def _root():
 
 
 def _run_count(ctx, args):
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     sub = str(pick_any(d, "sub", "dir", "目录") or "").strip()
     if re.search(r"(^|[\\/])\.\.([\\/]|$)", sub) or sub.startswith(("/", "\\")):
         raise HandError("只允许部署根目录内的相对子目录，不能越界")

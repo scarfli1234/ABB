@@ -5,16 +5,16 @@
 - 员工也可在界面「偏好」面板自己看/改/清空（走同一份文件）。
 """
 from .. import prefs
-from . import register_action
-from .util import HandError, clip, parse_args, pick_any
+from . import register_action, user_of, as_dict
+from .util import HandError, clip, pick_any
 
 
 def _d(args):
-    return parse_args(args) if not isinstance(args, dict) else dict(args)
+    return as_dict(args)
 
 
 def _user(ctx):
-    return (ctx or {}).get("user") or {}
+    return user_of(ctx)
 
 
 def _run_get(ctx, args):

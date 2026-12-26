@@ -8,7 +8,6 @@
 
 被 core.py 在写动作执行时调用，也被 self.impact 动作主动查询。
 """
-import re
 
 # 模块职责与依赖链（ABB 对自身结构的认知）
 MODULE_MAP = {

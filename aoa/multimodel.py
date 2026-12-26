@@ -24,6 +24,7 @@ import threading
 import time
 
 from . import config, llm, store
+from .common import now_str
 
 _LOCK = threading.Lock()
 MAX_PARTICIPANTS = 4
@@ -33,7 +34,7 @@ HARD_TOTAL_CHARS = 12000
 
 
 def _now():
-    return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return now_str()
 
 
 def _dir():

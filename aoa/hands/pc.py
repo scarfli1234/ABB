@@ -8,8 +8,8 @@
 import json
 
 from .. import pclink
-from . import register_action
-from .util import HandError, clip, parse_args, pick_any
+from . import register_action, user_of, as_dict
+from .util import HandError, clip, pick_any
 
 _ACTION_ALIAS = {
     "列目录": "list_dir", "看目录": "list_dir", "ls": "list_dir",
@@ -21,11 +21,11 @@ _ACTION_ALIAS = {
 
 
 def _d(args):
-    return parse_args(args) if not isinstance(args, dict) else dict(args)
+    return as_dict(args)
 
 
 def _user(ctx):
-    return (ctx or {}).get("user") or {}
+    return user_of(ctx)
 
 
 def _status_run(ctx, args):

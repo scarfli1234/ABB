@@ -11,13 +11,12 @@
 用法：
     python -m aoa.health        # 打印 JSON（供人/脚本看）
 """
-import dataclasses
 import json
 import os
 import sys
 import time
 
-from . import config, hands, selfcheck
+from . import config, hands
 
 ROOT = os.environ.get("AOA_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _START_TS = time.time()

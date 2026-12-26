@@ -9,7 +9,7 @@
 - 只读：只有「问」，没有「让对方改东西」；
 - 每次出站写审计。
 """
-from .. import config, federation
+from .. import federation
 from ..hands import register_action
 from .util import HandError, parse_args, pick_any
 
@@ -17,7 +17,7 @@ from .util import HandError, parse_args, pick_any
 def _run_ask(ctx, args):
     if not federation.enabled():
         raise HandError("联邦未开启：需要在 config.federation.enabled=true（并配 token/peers）")
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     peer = str(pick_any(d, "peer", "to", "对象", "问谁") or "").strip()
     q = str(pick_any(d, "question", "q", "问题", "问") or "").strip()
     ctx_txt = str(pick_any(d, "context", "背景") or "")
@@ -59,7 +59,7 @@ def _run_invite(ctx, args):
     """生成邀请码（本机作为被邀请方：别人拿码来配）。"""
     if not federation.enabled():
         raise HandError("联邦未开启：先 config.federation.enabled=true 并配 token")
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     note = str(pick_any(d, "note", "备注") or "")
     r = federation.make_invite(note=note)
     if not r.get("ok"):
@@ -72,7 +72,7 @@ def _run_accept(ctx, args):
     """用对方的邀请码完成配对（本机作为邀请方）。"""
     if not federation.enabled():
         raise HandError("联邦未开启：先 config.federation.enabled=true 并配 token")
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     code = str(pick_any(d, "code", "邀请码", "码") or "").strip()
     name = str(pick_any(d, "name", "名字", "peer") or "").strip()
     r = federation.accept_invite(code, peer_name=name)

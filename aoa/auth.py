@@ -8,7 +8,7 @@ import hmac
 import json
 import time
 
-from . import config, ldap, org, rbac
+from . import config, ldap, org
 
 
 class AuthError(RuntimeError):

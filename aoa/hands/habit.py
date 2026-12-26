@@ -8,8 +8,8 @@
 原则：这是「用着长出来」的记录，不预置任何默认；用户说了/纠正了才写。
 """
 from .. import guard, memory
-from . import register_action
-from .util import HandError, clip, parse_args, pick_any
+from . import register_action, user_of, as_dict
+from .util import HandError, clip, pick_any
 
 HABIT_PREFIX = "p7_kb_habit_"
 
@@ -18,11 +18,11 @@ KINDS = {"lang": "语言习惯", "interact": "交互习惯", "work": "做事习�
 
 
 def _d(args):
-    return parse_args(args) if not isinstance(args, dict) else dict(args)
+    return as_dict(args)
 
 
 def _user(ctx):
-    return (ctx or {}).get("user") or {}
+    return user_of(ctx)
 
 
 def _name(username):

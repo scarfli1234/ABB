@@ -24,6 +24,20 @@ def _assets_dir():
     return d
 
 
+def _log_last_error(path, e):
+    """把最近一次未捕获异常写到 data/selfcheck/last_error.json（healer 靠它定位坏模块）。"""
+    try:
+        import traceback as _tb
+        data_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "selfcheck")
+        os.makedirs(data_dir, exist_ok=True)
+        with open(os.path.join(data_dir, "last_error.json"), "w", encoding="utf-8") as f:
+            json.dump({"ts": time.strftime("%Y-%m-%d %H:%M:%S"), "path": path,
+                       "error": f"{type(e).__name__}: {e}",
+                       "traceback": _tb.format_exc()[-4000:]}, f, ensure_ascii=False, indent=1)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _default_page(user):
     return "personal"
 
@@ -100,6 +114,9 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionAbortedError):
             pass
 
+    def _not_found(self):
+        self._send(404, "text/plain; charset=utf-8", "not found")
+
     def _json(self, obj, code=200, headers=None):
         self._send(code, "application/json; charset=utf-8", json.dumps(obj, ensure_ascii=False), headers)
 
@@ -169,11 +186,11 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/uploads/"):
             fname = path[len("/uploads/"):]
             if "/" in fname or ".." in fname:
-                self._send(404, "text/plain; charset=utf-8", "not found")
+                self._not_found()
                 return
             fp = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "uploads", fname)
             if not os.path.isfile(fp):
-                self._send(404, "text/plain; charset=utf-8", "not found")
+                self._not_found()
                 return
             ctype = mimetypes.guess_type(fname)[0] or "application/octet-stream"
             hdr = {"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"}
@@ -190,11 +207,11 @@ class Handler(BaseHTTPRequestHandler):
             if name.endswith(".html"):
                 name = name[:-5]
             if not re.match(r"^[A-Za-z0-9_-]{1,40}$", name):
-                self._send(404, "text/plain; charset=utf-8", "not found")
+                self._not_found()
                 return
             fp = os.path.join(_assets_dir(), "grpapps", name + ".html")
             if not os.path.isfile(fp):
-                self._send(404, "text/plain; charset=utf-8", "not found")
+                self._not_found()
                 return
             with open(fp, "rb") as f:
                 data = f.read()
@@ -203,11 +220,11 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/assets/"):
             name = path[len("/assets/"):]
             if name not in ALLOWED_ASSETS:
-                self._send(404, "text/plain; charset=utf-8", "not found")
+                self._not_found()
                 return
             fp = os.path.join(_assets_dir(), name)
             if not os.path.isfile(fp):
-                self._send(404, "text/plain; charset=utf-8", "not found")
+                self._not_found()
                 return
             ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
             if name.endswith(".ttf"):
@@ -250,11 +267,11 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/assets/"):
             name = path[len("/assets/"):]
             if name not in ALLOWED_ASSETS:
-                self._send(404, "text/plain; charset=utf-8", "not found")
+                self._not_found()
                 return
             fp = os.path.join(_assets_dir(), name)
             if not os.path.isfile(fp):
-                self._send(404, "text/plain; charset=utf-8", "not found")
+                self._not_found()
                 return
             ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
             if name.endswith(".ttf"):
@@ -266,11 +283,11 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/uploads/"):
             fname = path[len("/uploads/"):]
             if "/" in fname or ".." in fname:
-                self._send(404, "text/plain; charset=utf-8", "not found")
+                self._not_found()
                 return
             fp = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "uploads", fname)
             if not os.path.isfile(fp):
-                self._send(404, "text/plain; charset=utf-8", "not found")
+                self._not_found()
                 return
             ctype = mimetypes.guess_type(fname)[0] or "application/octet-stream"
             with open(fp, "rb") as f:
@@ -657,20 +674,11 @@ class Handler(BaseHTTPRequestHandler):
         path = sp.path or "/"
         body = self._body(40_000_000 if path == "/api/upload" else 2_000_000)
         # 未捕获异常的落盘记录：让 healer 能定位「最近一次崩溃来自哪个模块/线程」并据此自愈。
+        # 记完不 raise：do_POST 外层已经写了统一兜底（500 + traceback），这里再抛只会重复打印。
         try:
             self._do_post_inner(path, body)
         except Exception as e:  # noqa: BLE001
-            try:
-                import traceback as _tb
-                data_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "selfcheck")
-                os.makedirs(data_dir, exist_ok=True)
-                with open(os.path.join(data_dir, "last_error.json"), "w", encoding="utf-8") as f:
-                    json.dump({"ts": time.strftime("%Y-%m-%d %H:%M:%S"), "path": path,
-                               "error": f"{type(e).__name__}: {e}",
-                               "traceback": _tb.format_exc()[-4000:]}, f, ensure_ascii=False, indent=1)
-            except Exception:  # noqa: BLE001
-                pass
-            raise
+            _log_last_error(path, e)
 
     def _do_post_inner(self, path, body):
 
@@ -736,11 +744,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             r = healer.self_heal(body.get("focus"))
             try:
-                st = healer.load_state()
-                st["last_heal"] = {"ts": r.get("ts"), "focus": r.get("focus"), "ok": r.get("ok"),
-                                   "steps": [(s.get("layer"), s.get("ok"), str(s.get("detail"))[:100])
-                                             for s in (r.get("steps") or [])]}
-                healer.save_state(st)
+                healer.remember_heal(r)
             except Exception:  # noqa: BLE001
                 pass
             self._json(r, 200 if r.get("ok") else 400)

@@ -8,8 +8,8 @@ import os
 import shutil
 import uuid
 
-from . import register_action
-from .util import HandError, parse_args, pick_any
+from . import register_action, as_dict
+from .util import HandError, pick_any
 
 ALLOW_EXT = {"doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf", "csv", "txt", "md",
              "zip", "png", "jpg", "jpeg", "gif", "webp", "bmp"}
@@ -17,7 +17,7 @@ MAX_BYTES = 20 * 1024 * 1024
 
 
 def _d(args):
-    return parse_args(args) if not isinstance(args, dict) else dict(args)
+    return as_dict(args)
 
 
 def _run_publish(ctx, args):

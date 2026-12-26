@@ -26,10 +26,8 @@ widget 类型：
 所有写入都会记版本（rev 递增），可 rollback(cid, rev)；所有文本原样存、前端按纯文本/转义渲染，不存 HTML。
 """
 import copy
-import datetime as dt
 import json
 import re
-import sqlite3
 import threading
 
 from . import store
@@ -57,16 +55,11 @@ WIDGET_TYPES = {"note": "note", "文本": "note", "说明": "note", "便签": "n
                 "app": "app", "应用": "app", "工具页": "app", "自研页": "app", "自研工具": "app", "自定义页": "app", "自定义页面": "app"}
 WIDGET_TITLE_DEFAULT = {"note": "说明", "kpi": "指标", "table": "表格", "list": "清单", "links": "相关链接", "form": "小工具", "iframe": "内嵌页", "app": "工具页"}
 
-
 def _now():
-    return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
+    return store.now_str()
 
 def _conn():
-    c = sqlite3.connect(store._db_path(), timeout=10)
-    c.row_factory = sqlite3.Row
-    return c
-
+    return store.conn()
 
 def init():
     with _LOCK:
@@ -90,17 +83,14 @@ def init():
         finally:
             c.close()
 
-
 def _ensure():
     if not _INIT["done"]:
         init()
-
 
 # ------------------------------------------------------------------ 清洗 / 归一
 
 def _s(v, limit):
     return " ".join(str(v if v is not None else "").replace("\r\n", "\n").replace("\r", "\n").split("\n")).strip()[:limit] if limit else str(v if v is not None else "")
-
 
 def _txt(v, limit):
     """保留换行的多行文本（去尾部空白、限长）。"""
@@ -108,16 +98,14 @@ def _txt(v, limit):
     t = "\n".join(x.rstrip() for x in t.split("\n")).strip()
     return t[:limit]
 
-
 def _one(v, limit):
-    return " ".join(str(v if v is not None else "").split())[:limit]
-
+    from .common import one_line
+    return one_line(v, limit)
 
 def _bool(v):
     if isinstance(v, bool):
         return v
     return str(v or "").strip().lower() in ("1", "true", "yes", "y", "是", "完成", "done", "✓")
-
 
 def _norm_tab(t):
     if not isinstance(t, dict):
@@ -141,7 +129,6 @@ def _norm_tab(t):
         out["widgets"] = ws[:MAX_WIDGETS]
     return out
 
-
 def _norm_cfg(raw):
     if not isinstance(raw, dict):
         raw = {}
@@ -157,7 +144,6 @@ def _norm_cfg(raw):
     goal = {"who": _one(g0.get("who"), 200), "what": _one(g0.get("what"), 500),
             "rules": _one(g0.get("rules"), 500), "ts": str(g0.get("ts") or ""), "by": _one(g0.get("by"), 40)}
     return {"tabs": tabs[:MAX_TABS], "goal": goal if any(goal.values()) else {}}
-
 
 def _norm_widget(raw, wid=None):
     if not isinstance(raw, dict):
@@ -268,7 +254,6 @@ def _norm_widget(raw, wid=None):
         out["full"] = True
     return out
 
-
 # ------------------------------------------------------------------ 读写
 
 def get(cid):
@@ -293,7 +278,6 @@ def get(cid):
             "updated_ts": r["updated_ts"] or "", "updated_by": r["updated_by"] or "",
             "updated_name": r["updated_name"] or ""}
 
-
 def rev_of(cid):
     _ensure()
     c = _conn()
@@ -302,7 +286,6 @@ def rev_of(cid):
         return int(r["rev"]) if r else 0
     finally:
         c.close()
-
 
 def _save(cid, cfg, actor="", actor_name="", summary=""):
     """保存配置并记版本（rev+1）。调用方需持有或即将持有 _LOCK。"""
@@ -327,7 +310,6 @@ def _save(cid, cfg, actor="", actor_name="", summary=""):
     finally:
         c.close()
 
-
 def _find_tab(cfg, ref):
     ref = str(ref if ref is not None else "").strip()
     if not ref:
@@ -344,7 +326,6 @@ def _find_tab(cfg, ref):
         if low and low in t["title"].lower():
             return t, i
     return None, -1
-
 
 def _find_widget(tab, ref):
     ref = str(ref if ref is not None else "").strip()
@@ -363,14 +344,12 @@ def _find_widget(tab, ref):
             return w, i
     return None, -1
 
-
 def _next_tab_id(cfg):
     n = 1
     have = {t["id"] for t in (cfg.get("tabs") or [])}
     while "t%d" % n in have:
         n += 1
     return "t%d" % n
-
 
 def _next_wid(tab):
     n = 1
@@ -379,12 +358,10 @@ def _next_wid(tab):
         n += 1
     return "w%d" % n
 
-
 def _stamp(tab, actor, actor_name):
     tab["updated_ts"] = _now()
     tab["updated_by"] = actor or ""
     tab["updated_name"] = actor_name or ""
-
 
 # ------------------------------------------------------------------ 操作（供动作层调用，均在锁内读改写）
 
@@ -417,7 +394,6 @@ def add_tab(cid, title, kind="doc", md="", widgets=None, actor="", actor_name=""
         rev = _save(cid, cfg, actor, actor_name, f"新建页签「{title}」({k})")
     return {"rev": rev, "tab": tab}
 
-
 def update_tab(cid, ref, title=None, md=None, append=None, actor="", actor_name=""):
     with _LOCK:
         cur = get(cid)
@@ -446,7 +422,6 @@ def update_tab(cid, ref, title=None, md=None, append=None, actor="", actor_name=
         rev = _save(cid, cfg, actor, actor_name, f"更新页签「{tab['title']}」")
     return {"rev": rev, "tab": tab}
 
-
 def remove_tab(cid, ref, actor="", actor_name=""):
     with _LOCK:
         cur = get(cid)
@@ -457,7 +432,6 @@ def remove_tab(cid, ref, actor="", actor_name=""):
         cfg["tabs"].pop(i)
         rev = _save(cid, cfg, actor, actor_name, f"删除页签「{tab['title']}」")
     return {"rev": rev, "removed": tab["id"], "title": tab["title"]}
-
 
 def add_widget(cid, tab_ref, spec, actor="", actor_name=""):
     if not isinstance(spec, dict):
@@ -486,7 +460,6 @@ def add_widget(cid, tab_ref, spec, actor="", actor_name=""):
         _stamp(tab, actor, actor_name)
         rev = _save(cid, cfg, actor, actor_name, f"页签「{tab['title']}」新增组件 {nw['id']} {nw['type']}「{nw['title']}」")
     return {"rev": rev, "tab_id": tab["id"], "widget": nw}
-
 
 def update_widget(cid, tab_ref, widget_ref, patch, actor="", actor_name=""):
     if not isinstance(patch, dict):
@@ -519,7 +492,6 @@ def update_widget(cid, tab_ref, widget_ref, patch, actor="", actor_name=""):
         rev = _save(cid, cfg, actor, actor_name, f"页签「{tab['title']}」修改组件 {nw['id']}「{nw['title']}」")
     return {"rev": rev, "tab_id": tab["id"], "widget": nw}
 
-
 def remove_widget(cid, tab_ref, widget_ref, actor="", actor_name=""):
     with _LOCK:
         cur = get(cid)
@@ -534,7 +506,6 @@ def remove_widget(cid, tab_ref, widget_ref, actor="", actor_name=""):
         _stamp(tab, actor, actor_name)
         rev = _save(cid, cfg, actor, actor_name, f"页签「{tab['title']}」删除组件 {w['id']}「{w['title']}」")
     return {"rev": rev, "tab_id": tab["id"], "removed": w["id"]}
-
 
 def purge(cid):
     """群对话被删除时清理它的共享页签与版本历史。"""
@@ -551,7 +522,6 @@ def purge(cid):
         finally:
             c.close()
 
-
 def history(cid, limit=20):
     _ensure()
     c = _conn()
@@ -561,7 +531,6 @@ def history(cid, limit=20):
     finally:
         c.close()
     return [dict(r) for r in rows]
-
 
 def rollback(cid, rev, actor="", actor_name=""):
     _ensure()
@@ -581,7 +550,6 @@ def rollback(cid, rev, actor="", actor_name=""):
         new_rev = _save(cid, cfg, actor, actor_name, f"回滚到版本 v{rev}")
     return {"rev": new_rev, "from_rev": int(rev)}
 
-
 # ------------------------------------------------------------------ 描述（给模型/提示词看）
 
 def set_goal(cid, who="", what="", rules="", actor="", actor_name=""):
@@ -599,7 +567,6 @@ def set_goal(cid, who="", what="", rules="", actor="", actor_name=""):
         rev = _save(cid, cfg, actor, actor_name, "更新群目标：" + _one(w2 or w1, 40))
     return {"rev": rev, "goal": g}
 
-
 def goal_text(cid):
     """群目标一句话（供上下文注入）；没有则空串。"""
     g = (get(cid) or {}).get("goal") or {}
@@ -616,7 +583,6 @@ def goal_text(cid):
         return ""
     tail = ("（%s 更新于 %s）" % (g.get("by"), g.get("ts"))) if g.get("by") else ""
     return "；".join(parts) + tail
-
 
 def describe(cid, max_tabs=10):
     cur = get(cid)

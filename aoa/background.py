@@ -45,7 +45,8 @@ def state_path():
 
 def load_state():
     try:
-        d = json.load(open(state_path(), encoding="utf-8"))
+        with open(state_path(), encoding="utf-8") as f:
+            d = json.load(f)
         return d if isinstance(d, dict) else {}
     except Exception:  # noqa: BLE001
         return {}
@@ -123,7 +124,8 @@ def _read_plan_memory():
         name = str(_cfg().get("plan_memory") or "p7_card_selfstudy.md")
         p = os.path.join(memory.root(), name)
         if os.path.isfile(p):
-            txt = open(p, encoding="utf-8", errors="replace").read()
+            with open(p, encoding="utf-8", errors="replace") as f:
+                txt = f.read()
             # 计划记忆会越写越长：头尾都保留（头=目标/规则，尾=最新进度/下次从哪继续），中间过长时折叠
             if len(txt) > 6000:
                 txt = txt[:2200] + "\n…（中间部分已折叠；需要全文可用 files.read 读 memory/" + name + "）…\n" + txt[-3200:]

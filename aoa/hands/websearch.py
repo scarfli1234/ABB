@@ -51,7 +51,7 @@ def _run_search(ctx, args):
     u = (ctx or {}).get("user") or {}
     if str(u.get("scope") or (ctx or {}).get("scope") or "self") != "all":
         raise HandError("联网搜索仅管理员可用")
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     q = str(pick_any(d, "query", "q", "关键词", "搜索") or "").strip()
     if not q:
         raise HandError('需要 query（搜索关键词），例如 {"query":"PVE Ceph 空间清理"}')

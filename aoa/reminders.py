@@ -7,7 +7,6 @@
 """
 import datetime as dt
 import re
-import sqlite3
 import threading
 import time
 
@@ -18,16 +17,11 @@ _STARTED = {"t": False}
 
 _CN = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
 
-
 def _conn():
-    c = sqlite3.connect(store._db_path(), timeout=10)
-    c.row_factory = sqlite3.Row
-    return c
-
+    return store.conn()
 
 def _now_s():
-    return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
+    return store.now_str()
 
 def init():
     with _LOCK:
@@ -48,7 +42,6 @@ def init():
         finally:
             c.close()
 
-
 def _num(s):
     s = str(s or "").strip()
     if not s:
@@ -65,7 +58,6 @@ def _num(s):
         return _CN.get(s[0], 0) * 10 + _CN.get(s[2], 0)
     return None
 
-
 def _period_add(h, period):
     p = str(period or "")
     if p in ("下午", "晚上", "傍晚", "晚间") and h < 12:
@@ -75,7 +67,6 @@ def _period_add(h, period):
     if p == "凌晨" and h == 12:
         return 0
     return h
-
 
 def parse_when(text, now=None):
     """自然语言时间 → (due_ts, 'YYYY-MM-DD HH:MM')。看不懂就抛 ValueError。"""
@@ -147,7 +138,6 @@ def parse_when(text, now=None):
 
     raise ValueError(f"没看懂提醒时间「{text}」，可以说：30分钟后 / 今天17:30 / 明天9点 / 12月26日 09:00")
 
-
 def add(username, text, when_text, repeat=""):
     txt = " ".join(str(text or "").split())[:200]
     if not txt:
@@ -167,11 +157,9 @@ def add(username, text, when_text, repeat=""):
             c.close()
     return {"ok": True, "id": rid, "text": txt, "due": disp, "repeat": repeat or ""}
 
-
 def _row(r):
     return {"id": r["id"], "text": r["text"], "due": r["due"], "repeat": r["repeat"] or "",
             "done": int(r["done"] or 0), "ts": r["ts"]}
-
 
 def list_for(username, include_done=False):
     with _LOCK:
@@ -186,7 +174,6 @@ def list_for(username, include_done=False):
             c.close()
     return [_row(r) for r in rows]
 
-
 def cancel(username, rid):
     with _LOCK:
         c = _conn()
@@ -198,7 +185,6 @@ def cancel(username, rid):
         finally:
             c.close()
     return {"ok": bool(ok)}
-
 
 def _fire(r, now_ts):
     notices.add(r["username"], "personal", "提醒：" + str(r["text"])[:30], str(r["text"]), kind="remind")
@@ -218,7 +204,6 @@ def _fire(r, now_ts):
         finally:
             c.close()
 
-
 def tick(now_ts=None):
     """检查到点的提醒并触发（返回处理条数）。"""
     now_ts = time.time() if now_ts is None else float(now_ts)
@@ -237,7 +222,6 @@ def tick(now_ts=None):
         except Exception:  # noqa: BLE001
             pass
     return n
-
 
 def start_background(interval=15):
     if _STARTED["t"]:

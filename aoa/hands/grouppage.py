@@ -7,12 +7,12 @@
   grp.tab_add(kind=board) + grp.widget_add(type=form)；「把每天标准改成 350」→ grp.widget_update。
 """
 from .. import grouppage, conv
-from . import register_action
-from .util import HandError, parse_args, pick_any
+from . import register_action, as_dict
+from .util import HandError, pick_any
 
 
 def _d(args):
-    return parse_args(args) if not isinstance(args, dict) else dict(args)
+    return as_dict(args)
 
 
 def _cid(ctx):

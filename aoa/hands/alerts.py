@@ -1,7 +1,7 @@
 """手：告警信号（自建探针写入的未关闭信号：查看 / 手动关闭）。"""
 from .. import config, store
-from . import register_action
-from .util import HandError, parse_args, pick_any
+from . import register_action, as_dict
+from .util import HandError, pick_any
 
 
 def _run_list(ctx, args):
@@ -18,11 +18,7 @@ def _run_list(ctx, args):
 
 
 def _d(args):
-    if isinstance(args, dict):
-        d = {k: v for k, v in args.items() if k != "_raw"}
-        if d:
-            return d
-    return parse_args(args)
+    return as_dict(args)
 
 
 def _run_close(ctx, args):

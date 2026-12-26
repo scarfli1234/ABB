@@ -5,7 +5,7 @@ import time
 
 from .. import config
 from . import register_action
-from .util import HandError, blob, clip, pick, rx
+from .util import HandError, blob, pick, rx
 
 
 def _host(args):

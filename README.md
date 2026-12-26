@@ -179,6 +179,13 @@ ABB 有一张自身模块依赖图（`aoa/impact.py`，可用 `self.impact` 查�
 - 未捕获异常落盘 `data/selfcheck/last_error.json`，`self.heal` 据此定位「最近一次崩溃来自哪个模块」并精确修它；
 - **铁律**：只做「回退 / 重建 / 热重载 / 拉起」这类确定性动作，不发明业务逻辑；修不好如实报告，审计记 `self.healer`，`healer.py` / `watchdog.py` 已进核心语义护栏（改不坏、拆不掉）。
 
+### 改自己更方便：小块补丁优先于整页重写
+
+ABB 改自己时最容易翻车的是「一次输出塞不下整页」→ 截断。为此给了两条更省 token 的通道：
+
+- **`files.edit` 支持批量 edits**：`{"path":"...","edits":[{"old":"原文","new":"新片段"}, ...]}` 一次改多处、只拍一次快照、只做一次语法/导入校验；单块 `{old,new}` 用法不变。替换引擎抽成 `_apply_edits/. _find_match`（含空白容差与定位提示），任何一块失败整批不落盘。
+- **`page.app_patch`（新）**：对自研整页 `assets/grpapps/<name>.html` 做小块补丁——`edits` 多处替换 / `{old,new}` 单处 / `append` 追加到 `</body>` 前；改完自动做截断检查、`<script>` 闭合检查与内联 JS 语法校验（不过就不写），并拍写前快照。改自研页时优先用它，别动辄 `page.app_write` 整页重写。
+
 ## 展示
 
 [ABB 使用演示集：一句话把自己改成任意产品 →](docs/showcase/README.md)（含本机配置：Win11 + i9-10900K + RTX 3090 + 本地 Qwen4-35B-A3B）

@@ -13,7 +13,6 @@ import datetime as dt
 import hashlib
 import json
 import os
-import re
 import urllib.request
 
 from . import config
@@ -34,7 +33,8 @@ def _state_path():
 
 def _load_state():
     try:
-        return json.load(open(_state_path(), encoding="utf-8"))
+        from .common import read_json
+        return read_json(_state_path())
     except Exception:  # noqa: BLE001
         return {}
 

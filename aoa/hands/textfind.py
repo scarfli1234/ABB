@@ -10,9 +10,8 @@
 import os
 import re
 
-from .. import config
 from . import register_action
-from .util import HandError, clip, parse_args, pick_any
+from .util import HandError, parse_args, pick_any
 
 # 中文字符（含常见中文标点）
 _CN = re.compile(r"[\u4e00-\u9fff]")
@@ -25,7 +24,7 @@ _SKIP_DIRS = {"snapshots", "data", "memory", "__pycache__", ".git", "node_module
 
 
 def _run_find(ctx, args):
-    d = parse_args(args) if not isinstance(args, dict) else dict(args)
+    d = parse_args(args)
     pat = str(pick_any(d, "pattern", "q", "query", "关键词", "模式") or "").strip()
     raw = str(pick_any(d, "path", "dir", "目录", "路径") or "").strip()
     try:
