@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABB · 对话小镇</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:"Microsoft YaHei",-apple-system,"Segoe UI",sans-serif;background:#070d14;color:#e8f1f5;overflow:hidden}
+#game{position:relative;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
+canvas{display:block;image-rendering:auto;max-width:100%;max-height:100%}
+#hud{position:absolute;left:16px;top:14px;z-index:5;font-size:12.5px;line-height:1.7;color:#9fc6d2;
+  background:rgba(8,18,26,.72);border:1px solid rgba(74,168,196,.35);border-radius:10px;padding:9px 13px;backdrop-filter:blur(4px)}
+#hud b{color:#e8f1f5;font-weight:600;display:block;font-size:13px;margin-bottom:2px}
+#hud .k{display:inline-block;border:1px solid #2a5060;border-radius:4px;padding:0 5px;margin:0 2px;font-size:11px;color:#bfe6f1;background:#10252f}
+#tip{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;display:none;
+  background:rgba(8,18,26,.85);border:1px solid #2a5060;border-radius:10px;padding:8px 16px;font-size:13px;color:#e8f1f5}
+#tip .e{display:inline-block;background:#4aa8c4;color:#06141a;font-weight:700;border-radius:5px;padding:0 6px;margin-right:6px}
+.panel{position:absolute;z-index:10;display:none}
+#dlg{left:50%;bottom:22px;transform:translateX(-50%);width:min(720px,94vw);background:rgba(9,19,26,.97);
+  border:1px solid #2a5060;border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.6);overflow:hidden}
+#dlg .hd{display:flex;align-items:center;gap:10px;padding:11px 16px;background:#0f2530;border-bottom:1px solid #1c3a46}
+#dlg .face{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#8fd0e2,#2a6070);display:flex;align-items:center;justify-content:center;font-size:16px}
+#dlg .who{font-weight:600;font-size:15px}
+#dlg .sub{font-size:11.5px;color:#7fa3b0}
+#dlg .x{margin-left:auto;border:0;background:#17323c;color:#bfe6f1;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:12px}
+#dlg .x:hover{background:#1f4a5a}
+#dlg .body{min-height:130px;max-height:44vh;overflow:auto;padding:14px 16px;font-size:14px;line-height:1.75}
+#dlg .msg u{display:block;font-size:10.5px;text-decoration:none;color:#6f93a0;margin-bottom:2px}
+#dlg .msg{margin-bottom:12px;white-space:pre-wrap;word-break:break-word}
+#dlg .msg.me u{color:#8fd0e2}
+#dlg .msg.bot u{color:#c9a15a}
+#dlg .ft{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #1c3a46;background:#0b1c24}
+#dlg textarea{flex:1;resize:none;height:38px;max-height:96px;background:#0f2530;border:1px solid #1f4150;border-radius:10px;
+  color:#e8f1f5;padding:9px 12px;font:inherit;font-size:13.5px;line-height:1.5}
+#dlg textarea:focus{outline:none;border-color:#4aa8c4}
+#dlg .send{border:0;border-radius:10px;background:#2a8faa;color:#fff;font-weight:600;padding:0 18px;font-size:13.5px;cursor:pointer}
+#dlg .send:hover{background:#34a3c2}
+#dlg .send:disabled{opacity:.5;cursor:default}
+#dlg .typing{color:#7fa3b0;font-size:12px;padding:0 16px 6px;display:none}
+.overlay{position:absolute;inset:0;z-index:8;background:rgba(4,10,15,.55);display:none}
+#toast{position:absolute;left:50%;top:20px;transform:translateX(-50%);z-index:20;display:none;
+  background:#12303a;border:1px solid #4aa8c4;color:#d8f2f8;border-radius:10px;padding:8px 16px;font-size:13px}
+@media(max-width:600px){
+  #hud{font-size:11px;padding:7px 10px}
+  #dlg{width:96vw;bottom:8px}
+}
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="cv"></canvas>
+  <div id="hud"><b>🏘 对话小镇</b>每个 NPC 是一条对话 · 走到身边按 <span class="k">E</span> 说话<br>
+    <span class="k">WASD</span> / <span class="k">方向键</span> 移动 · <span class="k">E</span> 交互 · <span class="k">Esc</span> 离开对话</div>
+  <div id="tip"></div>
+  <div id="toast"></div>
+  <div id="dlg" class="panel">
+    <div class="hd"><div class="face">🧙</div><div><div class="who" id="d-who">NPC</div><div class="sub" id="d-sub">对话</div></div>
+      <button class="x" id="d-close">关闭 Esc</button></div>
+    <div class="body" id="d-body"></div>
+    <div class="typing" id="d-typing">思考中…</div>
+    <div class="ft"><textarea id="d-inp" placeholder="对 TA 说点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
+      <button class="send" id="d-send">发送</button></div>
+  </div>
+</div>
+<script>
+(function(){
+'use strict';
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const W=980,H=620; // 逻辑世界大小
+cv.width=W; cv.height=H;
+const view={w:W,h:H};
+
+/* ---------------- 数据 ---------------- */
+let NPC=[];          // [{id,title,preview,x,y,color,face,lastTs,msgs}]
+let player={x:W*0.5,y:H*0.72,dir:'down',anim:0};
+let near=null;       // 附近 NPC
+let active=null;     // 正在对话的 NPC
+let noticeNpc={x:W*0.86,y:H*0.22,dx:W*0.86,dy:H*0.22,state:'idle',target:null,msg:null,color:'#e0a33a'};
+let portInfo={x:W*0.5,y:H*0.88,r:0,a:0}; // 传送门（回正常界面）
+let keys={};
+let mounted=false;
+let lastT=0;
+
+function palette(i){
+  const c=['#4aa8c4','#e0a33a','#d9534f','#6fcf8f','#9a7fd8','#e07f9a','#5fb8d6','#c9a15a'];
+  const f=['🧙','🧝','🦊','🐸','🐼','🦉','🐙','🐺','🧚','👻','🤖','🦄'];
+  return {color:c[i%c.length], face:f[i%f.length]};
+}
+
+async function api(path, opt){
+  const r=await fetch(path, Object.assign({credentials:'same-origin'}, opt||{}));
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  return r.json();
+}
+
+async function loadChats(){
+  try{
+    const d=await api('/api/chats?page=personal');
+    const list=(d.chats||[]).slice(0,10);
+    NPC=list.map(function(c,i){
+      const p=palette(i);
+      // 环形排布（围绕地图中心）
+      const ring = i===0?0.24:0.36;
+      const ang = -Math.PI*0.78 + i*(Math.PI*1.56/Math.max(1,list.length-1));
+      const x=W/2+Math.cos(ang)*W*ring*0.92, y=H/2+Math.sin(ang)*H*ring;
+      return {id:c.id,title:c.title||('对话 '+(i+1)),preview:c.preview||'',x:x,y:y,color:p.color,face:p.face,
+              msg_count:c.msg_count||0,lastTs:(c.ts||0)};
+    });
+    // 如果还没任何对话，给一个占位 NPC 方便演示
+    if(!NPC.length){
+      NPC=[{id:'',title:'新朋友',preview:'还没有对话，按 E 开始新对话',x:W*0.5,y:H*0.4,color:'#4aa8c4',face:'🧙',msg_count:0,lastTs:0}];
+    }
+    near=null;
+  }catch(e){ console.error('loadChats', e); }
+}
+
+/* ---------------- 输入 ---------------- */
+addEventListener('keydown', function(e){
+  const k=e.key.toLowerCase();
+  keys[k]=true;
+  if(k==='e' && !isTyping(e.target)){ interact(); e.preventDefault(); }
+  if(k==='escape'){ if(active) closeDlg(); }
+});
+addEventListener('keyup', function(e){ keys[e.key.toLowerCase()]=false; });
+function isTyping(t){ return t && (t.tagName==='TEXTAREA' || t.tagName==='INPUT'); }
+
+/* ---------------- 移动 ---------------- */
+function movePlayer(dt){
+  if(active) return;
+  const sp=210*dt;
+  let dx=0,dy=0;
+  if(keys['a']||keys['arrowleft']) dx-=1;
+  if(keys['d']||keys['arrowright']) dx+=1;
+  if(keys['w']||keys['arrowup']) dy-=1;
+  if(keys['s']||keys['arrowdown']) dy+=1;
+  if(dx||dy){
+    const l=Math.hypot(dx,dy); dx/=l; dy/=l;
+    player.x=Math.max(30,Math.min(W-30,player.x+dx*sp));
+    player.y=Math.max(60,Math.min(H-30,player.y+dy*sp));
+    player.anim+=dt*8;
+    player.dir = Math.abs(dx)>Math.abs(dy) ? (dx>0?'right':'left') : (dy>0?'down':'up');
+  }
+  // 计算附近 NPC
+  let best=null,bd=72;
+  for(const n of NPC){ const d=Math.hypot(n.x-player.x,n.y-player.y); if(d<bd){bd=d;best=n;} }
+  near=best;
+  // 通知使者：有新通知 → 走向玩家
+  if(noticeNpc.state==='walk'){
+    const ddx=player.x-noticeNpc.x, ddy=player.y-noticeNpc.y, dd=Math.hypot(ddx,ddy);
+    if(dd<70){ noticeNpc.state='here'; }
+    else { const s=420*dt; noticeNpc.x+=ddx/dd*s; noticeNpc.y+=ddy/dd*s; }
+  }
+  // 传送门
+  const pd=Math.hypot(portInfo.x-player.x, portInfo.y-player.y);
+  portInfo.a = pd<80 ? Math.min(1,portInfo.a+dt*3) : Math.max(0,portInfo.a-dt*3);
+}
+
+/* ---------------- 交互 ---------------- */
+function interact(){
+  if(active) return;
+  if(noticeNpc.state==='here' && Math.hypot(noticeNpc.x-player.x, noticeNpc.y-player.y)<82){ openNotice(); return; }
+  if(near){ openDlg(near); return; }
+  if(portInfo.a>0.5){ try{ location.href='/'; }catch(e){} }
+}
+
+/* ---------------- 对话面板 ---------------- */
+const dlg=document.getElementById('dlg');
+const dBody=document.getElementById('d-body');
+const dWho=document.getElementById('d-who');
+const dSub=document.getElementById('d-sub');
+const dInp=document.getElementById('d-inp');
+const dBtn=document.getElementById('d-send');
+const dTyping=document.getElementById('d-typing');
+
+function pushMsg(role, text){
+  const d=document.createElement('div'); d.className='msg '+(role==='me'?'me':'bot');
+  const u=document.createElement('u'); u.textContent = role==='me'?'我':(active?active.title:'NPC');
+  d.appendChild(u); d.appendChild(document.createTextNode(text||''));
+  dBody.appendChild(d); dBody.scrollTop=dBody.scrollHeight;
+  return d;
+}
+function openDlg(npc){
+  active = npc; dlg.style.display='block';
+  dWho.textContent = npc.face+' '+npc.title;
+  dSub.textContent = (npc.id?'对话 · '+npc.msg_count+' 条消息':'新对话（发送第一条消息就会创建）');
+  dBody.innerHTML='';
+  dInp.value=''; dInp.focus();
+  loadHistory(npc).then(function(){ dBody.scrollTop = dBody.scrollHeight; });
+}
+async function loadHistory(npc){
+  if(!npc.id){ pushMsg('bot','你好，我是新来的。对我说一句话开始吧～'); return; }
+  try{
+    const d=await api('/api/history?page=personal&chat_id='+encodeURIComponent(npc.id));
+    (d.messages||[]).forEach(function(m){
+      pushMsg(m.role==='user'?'me':'bot', m.content||'');
+    });
+    if(!(d.messages||[]).length) pushMsg('bot','（这个对话里还没有消息，先打个招呼吧）');
+  }catch(e){ pushMsg('bot','读取历史失败：'+e.message); }
+}
+function closeDlg(){ active=null; dlg.style.display='none'; }
+
+async function sendMsg(){
+  if(!active || dBtn.disabled) return;
+  const txt=dInp.value.trim(); if(!txt) return;
+  dInp.value=''; pushMsg('me', txt);
+  dBtn.disabled=true; dTyping.style.display='block';
+  try{
+    // 没有会话则先建一个
+    if(!active.id){
+      const nw=await api('/api/chats/new',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({page:'personal',title:txt.slice(0,20)})});
+      active.id=nw.chat.id; active.title=nw.chat.title||active.title;
+      dWho.textContent=active.face+' '+active.title;
+    }
+    const resp=await fetch('/api/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({page:'personal',message:txt,chat_id:active.id})});
+    if(!resp.ok||!resp.body) throw new Error('HTTP '+resp.status);
+    const reader=resp.body.getReader(), dec=new TextDecoder(); let buf='', doneAnswer='';
+    while(true){
+      const {value,done}=await reader.read(); if(done) break;
+      buf+=dec.decode(value,{stream:true});
+      let idx;
+      while((idx=buf.indexOf('\n\n'))>=0){
+        const chunk=buf.slice(0,idx); buf=buf.slice(idx+2);
+        if(chunk.indexOf('data: ')!==0) continue;
+        try{
+          const ev=JSON.parse(chunk.slice(6));
+          if(ev.event==='done' && ev.data){
+            doneAnswer = ev.data.answer || ev.data.judgement || '（无回复）';
+          }
+        }catch(e){}
+      }
+    }
+    pushMsg('bot', doneAnswer||'（无回复）');
+    // 刷新 NPC 预览
+    active.preview=(doneAnswer||'').slice(0,60);
+  }catch(e){
+    pushMsg('bot','⚠ '+(e.message||'出错了'));
+  }finally{
+    dBtn.disabled=false; dTyping.style.display='none'; dInp.focus();
+  }
+}
+dBtn.onclick=sendMsg;
+dInp.addEventListener('keydown', function(e){
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendMsg(); }
+});
+document.getElementById('d-close').onclick=closeDlg;
+
+/* ---------------- 通知使者 ---------------- */
+async function pollNotices(){
+  try{
+    const d=await api('/api/notices');
+    const items=(d.items||[]).filter(function(x){return !x.read;});
+    if(items.length){
+      noticeNpc.msg={ title:items[0].title||'新通知', text:items[0].text||'', id:items[0].id, count:items.length };
+      // 有新通知：使者走到玩家身边（起点在地图右上，沿直线走过去）
+      if(noticeNpc.state!=='here'){ noticeNpc.x=W*0.86; noticeNpc.y=H*0.22; noticeNpc.state='walk'; }
+    }else{
+      noticeNpc.msg=null; noticeNpc.state='idle';
+    }
+  }catch(e){}
+}
+function openNotice(){
+  if(!noticeNpc.msg) return;
+  dWho.textContent='📯 通知使者';
+  dSub.textContent='有新的通知送来了';
+  dBody.innerHTML='';
+  dlg.style.display='block'; active=null;
+  noticeNpc.msg.__showing=true;
+  const m=noticeNpc.msg;
+  dBody.innerHTML='';
+  const d=document.createElement('div'); d.className='msg bot';
+  d.innerHTML='<u>通知使者</u>'+esc(m.title)+'\n\n'+esc(m.text)+(m.count>1?'\n\n（还有 '+(m.count-1)+' 条未读）':'');
+  dBody.appendChild(d);
+  const btn=document.createElement('button'); btn.textContent='知道了'; btn.className='x'; btn.style.margin='6px 0';
+  btn.onclick=async function(){
+    try{ if(m.id) await api('/api/notices/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:m.id})}); }catch(e){}
+    noticeNpc.state='idle'; noticeNpc.msg=null; dlg.style.display='none';
+    toast('通知已读'); pollNotices();
+  };
+  dBody.appendChild(btn);
+  dBody.scrollTop=0;
+}
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+let toastTm=null;
+function toast(t){ const e=document.getElementById('toast'); e.textContent=t; e.style.display='block'; clearTimeout(toastTm); toastTm=setTimeout(function(){ e.style.display='none'; }, 2200); }
+
+/* ---------------- 绘制 ---------------- */
+function draw(dt){
+  const t=performance.now()/1000;
+  // 背景
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#0b1d2a'); g.addColorStop(.55,'#0d2836'); g.addColorStop(1,'#0a1a24');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  // 星星
+  for(let i=0;i<60;i++){
+    const sx=(i*97)%W, sy=(i*53)%(H*0.45);
+    ctx.globalAlpha=0.25+0.25*Math.sin(t*1.3+i);
+    ctx.fillStyle='#9ad4e6'; ctx.fillRect(sx,sy,2,2);
+  }
+  ctx.globalAlpha=1;
+  // 地面：草地色块 + 小路
+  ctx.fillStyle='rgba(30,74,58,.45)'; ctx.fillRect(0,H*0.22,W,H*0.78);
+  ctx.strokeStyle='rgba(150,190,160,.22)'; ctx.lineWidth=2;
+  for(let i=0;i<8;i++){ const yy=H*0.3+i*36; ctx.beginPath(); ctx.moveTo(0,yy+Math.sin(t+i)*4); ctx.lineTo(W,yy+Math.cos(t*0.7+i)*4); ctx.stroke(); }
+  // 小路（环形）
+  ctx.strokeStyle='rgba(120,98,60,.5)'; ctx.lineWidth=16; ctx.beginPath(); ctx.arc(W/2,H/2,Math.min(W,H)*0.36,0,Math.PI*2); ctx.stroke();
+
+  // 传送门（回正常界面）
+  ctx.save(); ctx.translate(portInfo.x, portInfo.y);
+  const pr=24+portInfo.a*6;
+  const pg=ctx.createRadialGradient(0,0,4,0,0,pr);
+  pg.addColorStop(0,'rgba(143,208,226,'+(0.5+portInfo.a*0.4)+')'); pg.addColorStop(1,'rgba(74,168,196,0)');
+  ctx.fillStyle=pg; ctx.beginPath(); ctx.arc(0,0,pr,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#bfe6f1'; ctx.font='12px sans-serif'; ctx.textAlign='center';
+  ctx.fillText(portInfo.a>0.5?'走进传送门回主界面':'↩ 回主界面',0,pr+14);
+  ctx.restore();
+
+  // NPC
+  for(const n of NPC){
+    drawNpc(n.x, n.y, n.color, n.face, n.title, n===near, t);
+  }
+  // 通知使者
+  if(noticeNpc.msg){ drawNpc(noticeNpc.x, noticeNpc.y, noticeNpc.color, '📯', noticeNpc.state==='here'?'通知使者（有未读）':'通知使者', false, t, true); }
+
+  // 玩家
+  drawPlayer(player.x, player.y, t);
+
+  // 交互提示
+  const tip=document.getElementById('tip');
+  if(active){ tip.style.display='none'; }
+  else if(noticeNpc.state==='here' && Math.hypot(noticeNpc.x-player.x, noticeNpc.y-player.y)<82){
+    tip.innerHTML='<span class="e">E</span> 听通知使者说新消息'; tip.style.display='block';
+  } else if(near){
+    tip.innerHTML='<span class="e">E</span> 和「'+esc(near.title)+'」说话'; tip.style.display='block';
+  } else if(portInfo.a>0.5){
+    tip.innerHTML='<span class="e">E</span> 回到主界面'; tip.style.display='block';
+  } else tip.style.display='none';
+}
+
+function drawNpc(x,y,color,face,name,highlight,t,notif){
+  ctx.save(); ctx.translate(x,y);
+  // 光环
+  const pulse = highlight ? 1+0.08*Math.sin(t*6) : 1;
+  if(highlight || notif){
+    ctx.beginPath(); ctx.arc(0,0,32*pulse,0,Math.PI*2);
+    ctx.fillStyle = notif ? 'rgba(224,163,58,.16)' : 'rgba(74,168,196,.16)'; ctx.fill();
+    ctx.strokeStyle = notif ? '#e0a33a' : '#4aa8c4'; ctx.lineWidth=2; ctx.stroke();
+  }
+  // 身体
+  const bg=ctx.createRadialGradient(-8,-10,4,0,0,26);
+  bg.addColorStop(0, '#ffffff33'); bg.addColorStop(1, color);
+  ctx.beginPath(); ctx.arc(0,0,22,0,Math.PI*2); ctx.fillStyle=bg; ctx.fill();
+  ctx.lineWidth=2; ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.stroke();
+  // 表情
+  ctx.font='22px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(face,0,1);
+  // 名字
+  ctx.font='12px "Microsoft YaHei",sans-serif'; ctx.textBaseline='alphabetic';
+  ctx.fillStyle='rgba(6,14,20,.75)';
+  const tw=ctx.measureText(name).width+14;
+  roundRect(-tw/2, 30, tw, 19, 6); ctx.fill();
+  ctx.fillStyle='#dff1f6'; ctx.fillText(name, 0, 44);
+  ctx.restore();
+}
+function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+function drawPlayer(x,y,t){
+  ctx.save(); ctx.translate(x,y);
+  // 脚下光
+  const g=ctx.createRadialGradient(0,12,2,0,12,28);
+  g.addColorStop(0,'rgba(143,208,226,.32)'); g.addColorStop(1,'rgba(143,208,226,0)');
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,12,28,0,Math.PI*2); ctx.fill();
+  // 身体（简化小人）
+  const bob = Math.sin(player.anim)*2;
+  ctx.fillStyle='#2f6f86'; roundRect(-11,-8+bob,22,20,7); ctx.fill();
+  ctx.fillStyle='#8fd0e2'; ctx.beginPath(); ctx.arc(0,-16+bob,10,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#0a1a24'; ctx.beginPath(); ctx.arc(-3.5,-18+bob,1.6,0,Math.PI*2); ctx.arc(3.5,-18+bob,1.6,0,Math.PI*2); ctx.fill();
+  // 名字
+  ctx.font='11.5px "Microsoft YaHei",sans-serif'; ctx.textAlign='center'; ctx.fillStyle='#bfe6f1'; ctx.fillText('我',0,34);
+  ctx.restore();
+}
+
+/* ---------------- 主循环 ---------------- */
+function loop(now){
+  if(!lastT) lastT=now;
+  const dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
+  movePlayer(dt);
+  draw(dt);
+  requestAnimationFrame(loop);
+}
+
+/* ---------------- 启动 ---------------- */
+(async function boot(){
+  window.__game={player:player, get NPC(){return NPC;}, interact:interact, openDlg:openDlg, closeDlg:closeDlg, get near(){return near;}, get notice(){return noticeNpc;}, noticeWalk:function(){ noticeNpc.x=player.x+60; noticeNpc.y=player.y-10; noticeNpc.state='here'; }};
+  await loadChats();
+  await pollNotices();
+  setInterval(pollNotices, 6000);
+  requestAnimationFrame(loop);
+})();
+})();
+</script>
+</body>
+</html>

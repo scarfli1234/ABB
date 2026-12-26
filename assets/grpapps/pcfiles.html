@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>电脑文件</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:#0e1a21;color:#dfe9ee;padding:18px}
+h2{font-size:15px;color:#8fd0e2;margin-bottom:10px;letter-spacing:.5px}
+.bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+input[type=text]{flex:1;min-width:180px;background:#14232c;border:1px solid #1f3540;border-radius:8px;color:#dfe9ee;padding:8px 10px;font:inherit;font-size:13px}
+input[type=text]:focus{outline:none;border-color:#4aa8c4}
+.btn{border:1px solid #2a4d5c;background:#16303b;color:#bfe6f1;border-radius:8px;padding:6px 12px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn:hover{border-color:#4aa8c4;color:#fff}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:#7c9198;font-weight:500;font-size:11.5px;padding:4px 6px;border-bottom:1px solid #1f3540}
+td{padding:7px 6px;border-bottom:1px solid #16262e}
+tr.dir{cursor:pointer}tr.dir:hover{background:#14232c}
+.ico{width:18px;display:inline-block}
+.name{color:#dfe9ee}
+.meta{color:#7c9198;font-size:12px}
+.path{color:#8aa0a9;font-size:12px;margin:6px 0 10px;word-break:break-all}
+.err{color:#ff8a7a;font-size:13px;padding:10px 0}
+@media(max-width:600px){body{padding:12px}.bar input{min-width:120px}}
+</style>
+</head>
+<body>
+<h2>📁 电脑文件</h2>
+<div class="bar">
+  <button class="btn" id="up">↑ 上一级</button>
+  <input type="text" id="q" placeholder="搜索文件名（支持 * 通配）">
+  <button class="btn" id="search">搜索</button>
+</div>
+<div class="path" id="path">读取中…</div>
+<div id="list"></div>
+<script>
+var CUR='';
+function fmt(n){ if(n==null) return ''; if(n<1024) return n+' B'; if(n<1048576) return (n/1024).toFixed(1)+' KB'; if(n<1073741824) return (n/1048576).toFixed(1)+' MB'; return (n/1073741824).toFixed(2)+' GB'; }
+async function load(path, q){
+  document.getElementById('list').innerHTML='<div class="meta">读取中…</div>';
+  try{
+    var u='/api/pc/files?page=personal'+(path?'&path='+encodeURIComponent(path):'')+(q?'&q='+encodeURIComponent(q):'');
+    var r=await fetch(u,{credentials:'same-origin'});
+    var d=await r.json();
+    if(!d.ok) throw new Error(d.message||'读取失败');
+    CUR=d.path||'';
+    document.getElementById('path').textContent=CUR;
+    var items=d.items||[];
+    if(!items.length){ document.getElementById('list').innerHTML='<div class="meta">（空目录）</div>'; return; }
+    var h='<table><thead><tr><th></th><th>名称</th><th>大小</th><th>修改时间</th></tr></thead><tbody>';
+    items.forEach(function(it){
+      var icon=it.dir?'📁':'📄';
+      h+='<tr class="'+(it.dir?'dir':'')+'" data-path="'+esc(it.path)+'" data-dir="'+(it.dir?1:0)+'">'+
+        '<td class="ico">'+icon+'</td><td class="name">'+esc(it.name)+'</td>'+
+        '<td class="meta">'+(it.dir?'':fmt(it.size))+'</td><td class="meta">'+esc(it.mtime||'')+'</td></tr>';
+    });
+    h+='</tbody></table>';
+    document.getElementById('list').innerHTML=h;
+    document.querySelectorAll('tr.dir').forEach(function(tr){
+      tr.onclick=function(){ load(tr.getAttribute('data-path'), ''); };
+    });
+  }catch(e){
+    document.getElementById('list').innerHTML='<div class="err">'+esc(e.message||String(e))+'</div>';
+  }
+}
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+document.getElementById('up').onclick=function(){
+  if(!CUR) return;
+  var i=CUR.replace(/\\+$/,'').lastIndexOf('\\');
+  var parent=i>0?CUR.slice(0,i):(CUR.length>2?CUR.slice(0,3):'');
+  load(parent,'');
+};
+document.getElementById('search').onclick=function(){ load(CUR, document.getElementById('q').value.trim()); };
+document.getElementById('q').addEventListener('keydown',function(e){ if(e.key==='Enter') document.getElementById('search').click(); });
+load('','');
+</script>
+</body>
+</html>

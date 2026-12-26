@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>电脑状态</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:#0e1a21;color:#dfe9ee;padding:18px}
+h2{font-size:15px;color:#8fd0e2;margin-bottom:12px;letter-spacing:.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.card{background:#14232c;border:1px solid #1f3540;border-radius:10px;padding:12px 14px}
+.card .k{font-size:11px;color:#7c9198;letter-spacing:.4px}
+.card .v{font-size:19px;font-weight:600;margin:4px 0 2px}
+.card .s{font-size:11.5px;color:#9ab0b8}
+.bar{height:6px;border-radius:4px;background:#1d313c;overflow:hidden;margin-top:8px}
+.bar > i{display:block;height:100%;background:linear-gradient(90deg,#4aa8c4,#8fd0e2);border-radius:4px;width:0}
+.bar.warn > i{background:linear-gradient(90deg,#e0a33a,#ffcf6b)}
+.bar.bad > i{background:linear-gradient(90deg,#d9534f,#ff8a7a)}
+.note{margin-top:12px;font-size:12px;color:#8aa0a9}
+.btn{border:1px solid #2a4d5c;background:#16303b;color:#bfe6f1;border-radius:8px;padding:6px 12px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn:hover{border-color:#4aa8c4;color:#fff}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+@media(max-width:600px){body{padding:12px}.card .v{font-size:17px}}
+</style>
+</head>
+<body>
+<h2>💻 电脑状态</h2>
+<div class="grid" id="cards"></div>
+<div class="row">
+  <button class="btn" id="refresh">刷新</button>
+  <span class="note" id="updated">读取中…</span>
+</div>
+<div class="note">数据来自 ABB 宿主机探针（status.snapshot），纯本地，不上传。</div>
+<script>
+function fmtGB(v){ if(v==null) return '—'; return (v/1024/1024).toFixed(1)+' GB'; }
+function pct(v){ return Math.max(0,Math.min(100,Math.round(v||0))); }
+function bar(p, cls){ var d=document.createElement('div'); d.className='bar '+(cls||''); var i=document.createElement('i'); i.style.width=pct(p)+'%'; d.appendChild(i); return d; }
+function card(label, value, sub, p, cls){
+  var c=document.createElement('div'); c.className='card';
+  c.innerHTML='<div class="k">'+label+'</div><div class="v">'+value+'</div><div class="s">'+(sub||'')+'</div>';
+  if(p!=null) c.appendChild(bar(p, cls));
+  return c;
+}
+async function load(){
+  try{
+    var r=await fetch('/api/self/status',{credentials:'same-origin'});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    var d=(await r.json()).status||{};
+    var box=document.getElementById('cards'); box.innerHTML='';
+    var disk=d.disk||{}, mem=d.memory||{}, cpu=d.cpu||{};
+    var usedPct = mem.total? Math.round(100*(mem.total-mem.available)/mem.total) : null;
+    box.appendChild(card('CPU 占用', (cpu.percent!=null?cpu.percent+'%':'—'), (cpu.cores?cpu.cores+' 核心':'')+(d.hostname?' · '+d.hostname:''), cpu.percent, cpu.percent>85?'bad':(cpu.percent>65?'warn':'')));
+    box.appendChild(card('内存', (usedPct!=null?usedPct+'%':'—'), '可用 '+fmtGB(mem.available)+' / 共 '+fmtGB(mem.total), usedPct, usedPct>90?'bad':(usedPct>75?'warn':'')));
+    if(disk.total) box.appendChild(card('磁盘 '+(disk.mount||''), (disk.free/1024).toFixed(1)+' GB', '可用 / 共 '+(disk.total/1024).toFixed(1)+' GB', disk.used_percent, disk.used_percent>90?'bad':(disk.used_percent>80?'warn':'')));
+    box.appendChild(card('运行时间', d.uptime? (d.uptime>86400? Math.floor(d.uptime/86400)+' 天 '+Math.floor(d.uptime%86400/3600)+' 小时' : Math.floor(d.uptime/3600)+' 小时 '+Math.floor(d.uptime%3600/60)+' 分') : '—', (d.system||'')+' '+(d.release||''), null));
+    document.getElementById('updated').textContent='更新于 '+new Date().toLocaleTimeString();
+  }catch(e){
+    document.getElementById('cards').innerHTML='<div class="card"><div class="k">读取失败</div><div class="s">'+e.message+'</div></div>';
+  }
+}
+document.getElementById('refresh').onclick=load;
+load(); setInterval(load, 15000);
+</script>
+</body>
+</html>

@@ -304,6 +304,69 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
 
+        if path == "/api/pc/files":
+            u = self._user()
+            if not u:
+                self._json({"ok": False, "message": "请先登录"}, 401)
+                return
+            if str(u.get("scope") or "") != "all":
+                self._json({"ok": False, "message": "仅管理员可浏览宿主机文件"}, 403)
+                return
+            from .hands import files as _files
+            rawp = (qs.get("path") or [""])[0].strip()
+            q = (qs.get("q") or [""])[0].strip()
+            try:
+                base, rel = _files._resolve(rawp)
+                if os.path.isfile(base):
+                    base = os.path.dirname(base)
+                items = []
+                limit = 200
+                if q:
+                    import fnmatch
+                    for root, dirs, fs in os.walk(base):
+                        dirs[:] = [d for d in dirs if d not in _files._SKIP_DIRS and not d.startswith(".")]
+                        for f in fs:
+                            if fnmatch.fnmatch(f.lower(), ("*" + q.lower() + "*")):
+                                fp = os.path.join(root, f)
+                                try:
+                                    st = os.stat(fp)
+                                    items.append({"name": f, "path": fp, "dir": False, "size": st.st_size,
+                                                  "mtime": time.strftime("%Y-%m-%d %H:%M", time.localtime(st.st_mtime))})
+                                except Exception:  # noqa: BLE001
+                                    pass
+                            if len(items) >= limit:
+                                break
+                        if len(items) >= limit:
+                            break
+                else:
+                    for n in sorted(os.listdir(base)):
+                        if n in _files._SKIP_DIRS or n.startswith("."):
+                            continue
+                        fp = os.path.join(base, n)
+                        try:
+                            st = os.stat(fp)
+                            items.append({"name": n, "path": fp, "dir": os.path.isdir(fp), "size": st.st_size if not os.path.isdir(fp) else 0,
+                                          "mtime": time.strftime("%Y-%m-%d %H:%M", time.localtime(st.st_mtime))})
+                        except Exception:  # noqa: BLE001
+                            continue
+                        if len(items) >= limit:
+                            break
+                    items.sort(key=lambda x: (not x["dir"], x["name"].lower()))
+                self._json({"ok": True, "path": base, "items": items})
+            except Exception as e:  # noqa: BLE001
+                self._json({"ok": False, "message": str(e)[:200]}, 400)
+            return
+        if path == "/api/self/status":
+            u = self._user()
+            if not u:
+                self._json({"ok": False, "message": "请先登录"}, 401)
+                return
+            try:
+                from .hands import status_collect as _st
+                self._json({"ok": True, "status": _st.collect()})
+            except Exception as e:  # noqa: BLE001
+                self._json({"ok": False, "message": f"采集失败：{e}"}, 500)
+            return
         if path == "/api/self/health":
             u = self._user()
             if not u:
@@ -743,6 +806,23 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/logout":
             self._json({"ok": True}, headers={"Set-Cookie": f"{COOKIE}=; Path=/; HttpOnly; Max-Age=0"})
+            return
+
+        # ---- 电脑工具（管理员）：清理内存 ----
+        if path == "/api/pc/clean_mem":
+            u = self._user()
+            if not u:
+                self._json({"ok": False, "message": "请先登录"}, 401)
+                return
+            if str(u.get("scope") or "") != "all":
+                self._json({"ok": False, "message": "仅管理员可清理本机内存"}, 403)
+                return
+            try:
+                from .hands import pc_clean
+                r = pc_clean._run_clean(u, {})
+                self._json({"ok": True, "message": r})
+            except Exception as e:  # noqa: BLE001
+                self._json({"ok": False, "message": f"清理失败：{e}"}, 500)
             return
 
         # ---- 自我修复接口（健康检查/一键自愈，不依赖主界面）----

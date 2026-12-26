@@ -21,12 +21,17 @@
 
 ## 演示目录
 
-| # | 场景 | 一句话要求 | 详情 |
-|---|---|---|---|
-| 1 | 角色扮演 / 酒馆 | 「把你自己改成酒馆：角色卡、世界书……」 | [abb-as-tavern.md](abb-as-tavern.md) |
-| 2 | 商业化 / 视频平台 | 「把 ABB 变成类似 YouTube / 优酷的视频平台……」 | [abb-as-video-station.md](abb-as-video-station.md) |
-| 3 | 个人化 / 主界面大改版 | 「直接把主界面改成完全不同的风格……」 | [abb-personal-style.md](abb-personal-style.md) |
-| 4 | 逃生舱 / 切回旧版修新版 | 主界面被改坏时打开 `/rescue` | [abb-as-tavern.md#逃生舱切回旧版修新版-再切回新版](abb-as-tavern.md#逃生舱切回旧版修新版-再切回新版) |
+**先看正常演示（实用）→ 再看离谱演示（好玩）。**
+
+| # | 分类 | 场景 | 截图 | 详情 |
+|---|---|---|---|---|
+| 1 | ✅ 正常 | **电脑工具台**：改布局 + 标签页工具（电脑状态 / 一键清理内存 / 电脑文件） | ![](images/demo-normal-2-pc-tab.png) | [abb-normal-tools.md](abb-normal-tools.md) |
+| 2 | ✅ 正常 | **工作台标签页**：便签 / 常用工具 / 概览 KPI（`page.tab_add` + `page.widget_add`） | ![](images/demo-normal-3-workbench.png) | [abb-normal-tools.md](abb-normal-tools.md) |
+| 3 | 🎮 离谱 | **对话小镇**：每个对话 = 一个 NPC，走到旁边按 E 说话；通知使者有新消息会主动走过来 | ![](images/demo-game-1-town.png) | [abb-as-game.md](abb-as-game.md) |
+| 4 | 🎮 离谱 | **酒馆**：一句话把自己变成角色卡 / 世界书 / 聊天界面 | ![](images/after-tavern.png) | [abb-as-tavern.md](abb-as-tavern.md) |
+| 5 | 🎮 离谱 | **商业视频平台**：登录注册 + VIP 会员 + 扫码支付弹窗 | ![](images/after-video-vip.png) | [abb-as-video-station.md](abb-as-video-station.md) |
+| 6 | 🎮 离谱 | **赛博朋克霓虹风**：直接改 `ui.py` 主界面 | ![](images/after-cyber.png) | [abb-personal-style.md](abb-personal-style.md) |
+| 7 | 🛟 兜底 | **逃生舱**：主界面改坏时打开 `/rescue` 切旧版修新版 | ![](images/rescue.png) | [abb-as-tavern.md](abb-as-tavern.md) |
 
 ## 共同的底线
 

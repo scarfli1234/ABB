@@ -248,7 +248,8 @@ body.fs-on .topbar, body.fs-on .subbar, body.fs-on .chatpane, body.fs-on .body{o
 
 /* ---------- 页面定制：组件面板（个人/部门/公司页面按配置渲染） ---------- */
 .dash{flex:0 1 auto;max-height:44vh;overflow:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px 24px 0;align-content:start;}
-.dash .w{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 13px;min-width:0;box-shadow:0 2px 10px rgba(52,150,179,.04);}
+.dash .w{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 13px;min-width:0;overflow:hidden;box-shadow:0 2px 10px rgba(52,150,179,.04);}
+.dash .wb{overflow:hidden;}
 .dash .w.span2{grid-column:span 2;}
 .dash .w.span3{grid-column:span 3;}
 .dash .wt{font-size:12.5px;font-weight:500;margin-bottom:8px;display:flex;justify-content:space-between;gap:8px;align-items:center;}
@@ -843,6 +844,7 @@ body.display-mode .subbar{justify-content:flex-end;}
   .gpw-kpis .kpi{background:#17323c;}
   .gp-list li{border-bottom-color:var(--line);}
   .dpage-grid .w{background:#122129;border-color:var(--line);}
+  .dash .w{background:#122129;border-color:var(--line);}
   .wtask th,.wtask td{border-color:#35525e;}
   .wtask th{background:#17323c;}
   .wnotice{background:#17323c;}

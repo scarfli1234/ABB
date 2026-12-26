@@ -228,8 +228,13 @@ ABB 改自己时最容易翻车的是「一次输出塞不下整页」→ 截断
 
 ## 展示
 
-[ABB 使用演示集：一句话把自己改成任意产品 →](docs/showcase/README.md)（含本机配置：Win11 + i9-10900K + RTX 3090 + 本地 Qwen4-35B-A3B）
+[完整演示集 →](docs/showcase/README.md)（含截图、本机配置 Win11 + i9-10900K + RTX 3090 + Qwen4-35B-A3B）
 
+**正常演示（实用）**
+- [电脑工具台：改布局 + 标签页工具（电脑状态 / 一键清理内存 / 电脑文件）](docs/showcase/abb-normal-tools.md)
+
+**离谱演示（好玩）**
+- [对话小镇：每个对话 = 一个 NPC，走到旁边按 E 说话；通知使者有新消息主动走过来](docs/showcase/abb-as-game.md)
 - [极限测试 1：改成酒馆（角色卡 / 世界书 / 逃生舱）](docs/showcase/abb-as-tavern.md)
 - [极限测试 2：改成商业视频平台（登录注册 / 会员 / 扫码支付）](docs/showcase/abb-as-video-station.md)
 - [极限测试 3：主界面大改成赛博朋克霓虹风](docs/showcase/abb-personal-style.md)
