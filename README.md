@@ -162,7 +162,11 @@ ABB 有一张自身模块依赖图（`aoa/impact.py`，可用 `self.impact` 查�
 
 ## 展示
 
-- [极限测试：一句话让 ABB 把自己改成酒馆（含前后对比截图与逃生舱）](docs/showcase/abb-as-tavern.md)
+[ABB 使用演示集：一句话把自己改成任意产品 →](docs/showcase/README.md)（含本机配置：Win11 + i9-10900K + RTX 3090 + 本地 Qwen4-35B-A3B）
+
+- [极限测试 1：改成酒馆（角色卡 / 世界书 / 逃生舱）](docs/showcase/abb-as-tavern.md)
+- [极限测试 2：改成商业视频平台（登录注册 / 会员 / 扫码支付）](docs/showcase/abb-as-video-station.md)
+- [极限测试 3：主界面大改成赛博朋克霓虹风](docs/showcase/abb-personal-style.md)
 
 ## 双端（手机 / 电脑）开发规范
 
