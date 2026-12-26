@@ -263,8 +263,33 @@ def _run_exec(ctx, args):
     return f"$ {cmd[:300]}\n[exit={r.returncode} · {el}s]\n{body}"
 
 
+def _company_mode():
+    """是否公司场景：scope=all 的管理员 + 开了 governance/多页审批等公司特性即视为公司场景。"""
+    try:
+        feats = config.get("features") or {}
+        return bool(feats.get("governance") or feats.get("company_mode") or feats.get("tickets"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _run_restart(ctx, args):
     _require_admin(ctx, "重启自身服务")
+    # 公司场景硬闸：多人共用同一服务，重启会打断所有人 → 程序层直接拒绝（不只是提示）
+    user = ctx.get("user") or {}
+    scope = str(user.get("scope") or "").strip()
+    if _company_mode():
+        if scope != "all":
+            raise HandError("公司场景下不允许重启服务（会影响所有正在使用的人）；请改为热更新。")
+        # 管理员也必须先过「适配/预检」；没有适配（导入校验不过）不允许重启
+        try:
+            from .files import _import_check
+            ok, err = _import_check()
+            if not ok:
+                raise HandError(f"公司场景重启被拒：代码未通过适配校验（导入失败），先修好再重启：{err[:300]}")
+        except HandError:
+            raise
+        except Exception:  # noqa: BLE001
+            pass
     # 重启前预检：当前代码必须能导入、所有手能加载，否则拒绝登记重启（避免带病重启起不来）
     try:
         from .files import _import_check
@@ -275,6 +300,16 @@ def _run_restart(ctx, args):
         raise
     except Exception:  # noqa: BLE001
         pass
+    # 公司场景：管理员可以重启，但先尝试热更新替代（能热更就别重启，避免影响所有人）
+    if _company_mode():
+        try:
+            from .. import hotreload as _hr
+            r = _hr.try_reload("sys.restart 前热更新")
+            if r.get("ok"):
+                return ("公司场景：已热更新代码，未重启服务（不影响其他人）。"
+                        "如确需重启，请再次发起。")
+        except Exception:  # noqa: BLE001
+            pass
     restart.request()
     return f"已登记重启：本轮答复写完后{restart.how_text()}（新代码生效）。"
 

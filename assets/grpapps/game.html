@@ -2,31 +2,35 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>ABB · 对话小镇</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
-body{font-family:"Microsoft YaHei",-apple-system,"Segoe UI",sans-serif;background:#070d14;color:#e8f1f5;overflow:hidden}
-#game{position:relative;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
-canvas{display:block;image-rendering:auto;max-width:100%;max-height:100%}
-#hud{position:absolute;left:16px;top:14px;z-index:5;font-size:12.5px;line-height:1.7;color:#9fc6d2;
-  background:rgba(8,18,26,.72);border:1px solid rgba(74,168,196,.35);border-radius:10px;padding:9px 13px;backdrop-filter:blur(4px)}
-#hud b{color:#e8f1f5;font-weight:600;display:block;font-size:13px;margin-bottom:2px}
-#hud .k{display:inline-block;border:1px solid #2a5060;border-radius:4px;padding:0 5px;margin:0 2px;font-size:11px;color:#bfe6f1;background:#10252f}
+body{font-family:"Microsoft YaHei","PingFang SC",-apple-system,sans-serif;background:#050b12;color:#e8f1f5;overflow:hidden}
+#game{position:relative;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 30%,#10283a 0%,#07131d 60%,#04090f 100%)}
+canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;max-width:100%;max-height:100%;cursor:pointer}
+#hud{position:absolute;left:14px;top:12px;z-index:5;font-size:12px;line-height:1.65;color:#9fc6d2;
+  background:linear-gradient(180deg,rgba(9,22,32,.86),rgba(7,17,24,.72));border:1px solid rgba(74,168,196,.32);border-radius:12px;padding:9px 13px;
+  backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#hud b{color:#e8f1f5;font-weight:600;display:block;font-size:13px;margin-bottom:3px;letter-spacing:.5px}
+#hud .k{display:inline-block;border:1px solid #2a5060;border-radius:4px;padding:0 5px;margin:0 2px;font-size:10.5px;color:#bfe6f1;background:#10252f}
 #tip{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;display:none;
-  background:rgba(8,18,26,.85);border:1px solid #2a5060;border-radius:10px;padding:8px 16px;font-size:13px;color:#e8f1f5}
+  background:rgba(8,18,26,.9);border:1px solid #2a5060;border-radius:10px;padding:8px 16px;font-size:13px;color:#e8f1f5;box-shadow:0 6px 22px rgba(0,0,0,.4)}
 #tip .e{display:inline-block;background:#4aa8c4;color:#06141a;font-weight:700;border-radius:5px;padding:0 6px;margin-right:6px}
+#backHome{position:absolute;right:14px;top:12px;z-index:6;border:1px solid rgba(74,168,196,.35);background:rgba(9,22,32,.8);color:#bfe6f1;
+  border-radius:10px;padding:7px 12px;font-size:12px;cursor:pointer;backdrop-filter:blur(6px)}
+#backHome:hover{background:rgba(24,58,74,.9);border-color:#4aa8c4}
 .panel{position:absolute;z-index:10;display:none}
 #dlg{left:50%;bottom:22px;transform:translateX(-50%);width:min(720px,94vw);background:rgba(9,19,26,.97);
   border:1px solid #2a5060;border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.6);overflow:hidden}
-#dlg .hd{display:flex;align-items:center;gap:10px;padding:11px 16px;background:#0f2530;border-bottom:1px solid #1c3a46}
-#dlg .face{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#8fd0e2,#2a6070);display:flex;align-items:center;justify-content:center;font-size:16px}
-#dlg .who{font-weight:600;font-size:15px}
-#dlg .sub{font-size:11.5px;color:#7fa3b0}
+#dlg .hd{display:flex;align-items:center;gap:10px;padding:10px 16px;background:linear-gradient(180deg,#102935,#0c1f29);border-bottom:1px solid #1c3a46}
+#dlg .face{width:34px;height:34px;border-radius:10px;background:radial-gradient(circle at 30% 30%,#8fd0e2,#2a6070);display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+#dlg .who{font-weight:600;font-size:14.5px}
+#dlg .sub{font-size:11px;color:#7fa3b0}
 #dlg .x{margin-left:auto;border:0;background:#17323c;color:#bfe6f1;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:12px}
 #dlg .x:hover{background:#1f4a5a}
-#dlg .body{min-height:130px;max-height:44vh;overflow:auto;padding:14px 16px;font-size:14px;line-height:1.75}
+#dlg .body{min-height:130px;max-height:44vh;overflow:auto;padding:14px 16px;font-size:13.5px;line-height:1.75}
 #dlg .msg u{display:block;font-size:10.5px;text-decoration:none;color:#6f93a0;margin-bottom:2px}
 #dlg .msg{margin-bottom:12px;white-space:pre-wrap;word-break:break-word}
 #dlg .msg.me u{color:#8fd0e2}
@@ -39,12 +43,20 @@ canvas{display:block;image-rendering:auto;max-width:100%;max-height:100%}
 #dlg .send:hover{background:#34a3c2}
 #dlg .send:disabled{opacity:.5;cursor:default}
 #dlg .typing{color:#7fa3b0;font-size:12px;padding:0 16px 6px;display:none}
-.overlay{position:absolute;inset:0;z-index:8;background:rgba(4,10,15,.55);display:none}
-#toast{position:absolute;left:50%;top:20px;transform:translateX(-50%);z-index:20;display:none;
-  background:#12303a;border:1px solid #4aa8c4;color:#d8f2f8;border-radius:10px;padding:8px 16px;font-size:13px}
+#toast{position:absolute;left:50%;top:16px;transform:translateX(-50%);z-index:20;display:none;
+  background:#12303a;border:1px solid #4aa8c4;color:#d8f2f8;border-radius:10px;padding:8px 16px;font-size:13px;box-shadow:0 8px 28px rgba(0,0,0,.45)}
+#joystick{position:absolute;left:18px;bottom:18px;z-index:7;display:none;width:118px;height:118px;border-radius:50%;
+  background:rgba(10,26,36,.55);border:1px solid rgba(74,168,196,.35);touch-action:none}
+#joystick .stick{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#8fd0e2,#2a6070);box-shadow:0 4px 14px rgba(0,0,0,.45)}
+#actBtn{position:absolute;right:22px;bottom:26px;z-index:7;display:none;width:74px;height:74px;border-radius:50%;
+  background:linear-gradient(180deg,#4aa8c4,#2a8faa);color:#04141c;font-weight:700;font-size:20px;border:0;touch-action:none;
+  box-shadow:0 8px 24px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.35)}
+#actBtn:active{transform:scale(.94)}
 @media(max-width:600px){
-  #hud{font-size:11px;padding:7px 10px}
+  #hud{font-size:10.5px;padding:6px 9px;max-width:62vw}
   #dlg{width:96vw;bottom:8px}
+  #backHome{top:8px;right:8px;padding:6px 9px;font-size:11px}
 }
 </style>
 </head>
@@ -53,10 +65,13 @@ canvas{display:block;image-rendering:auto;max-width:100%;max-height:100%}
   <canvas id="cv"></canvas>
   <div id="hud"><b>🏘 对话小镇</b>每个 NPC 是一条对话 · 走到身边按 <span class="k">E</span> 说话<br>
     <span class="k">WASD</span> / <span class="k">方向键</span> 移动 · <span class="k">E</span> 交互 · <span class="k">Esc</span> 离开对话</div>
+  <button id="backHome" title="回到主界面">← 回主界面</button>
   <div id="tip"></div>
   <div id="toast"></div>
+  <div id="joystick"><div class="stick" id="stick"></div></div>
+  <button id="actBtn">E</button>
   <div id="dlg" class="panel">
-    <div class="hd"><div class="face">🧙</div><div><div class="who" id="d-who">NPC</div><div class="sub" id="d-sub">对话</div></div>
+    <div class="hd"><div class="face" id="d-face">🧙</div><div><div class="who" id="d-who">NPC</div><div class="sub" id="d-sub">对话</div></div>
       <button class="x" id="d-close">关闭 Esc</button></div>
     <div class="body" id="d-body"></div>
     <div class="typing" id="d-typing">思考中…</div>
@@ -67,56 +82,105 @@ canvas{display:block;image-rendering:auto;max-width:100%;max-height:100%}
 <script>
 (function(){
 'use strict';
+/* ============================================================
+   对话小镇 · 2.5D 像素小镇
+   - 逻辑画布 1280x800；内部按 1/2 像素渲染后放大 → 像素颗粒
+   - 斜视透视：地平线 + 建筑立面 + 阴影 + 景深雾 + 昼夜色调 + 窗灯
+   - 交互：走到 NPC 旁按 E 对话（真实 /api/chat 流）
+   - 通知使者：有新通知时从镇口走来，走到身边按 E 读
+   - 移动端显示虚拟摇杆 + E 按钮
+   ============================================================ */
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
-const W=980,H=620; // 逻辑世界大小
-cv.width=W; cv.height=H;
-const view={w:W,h:H};
+cv.width=1280; cv.height=800;
+const W=1280, H=800;
+const PW=640, PH=400;                    // 像素内部分辨率（放大 2 倍）
+const pcv=document.createElement('canvas'); pcv.width=PW; pcv.height=PH;
+const pxc=pcv.getContext('2d'); pxc.imageSmoothingEnabled=false;
+ctx.imageSmoothingEnabled=false;
 
-/* ---------------- 数据 ---------------- */
-let NPC=[];          // [{id,title,preview,x,y,color,face,lastTs,msgs}]
-let player={x:W*0.5,y:H*0.72,dir:'down',anim:0};
-let near=null;       // 附近 NPC
-let active=null;     // 正在对话的 NPC
-let noticeNpc={x:W*0.86,y:H*0.22,dx:W*0.86,dy:H*0.22,state:'idle',target:null,msg:null,color:'#e0a33a'};
-let portInfo={x:W*0.5,y:H*0.88,r:0,a:0}; // 传送门（回正常界面）
-let keys={};
-let mounted=false;
-let lastT=0;
+const IS_TOUCH=('ontouchstart' in window)||navigator.maxTouchPoints>0;
 
+let NPC=[];
+let player={x:W*0.5, y:H*0.70, dir:'down', anim:0, moving:false};
+let near=null, active=null, keys={};
+let noticeNpc={x:W*0.05, y:H*0.34, state:'idle', msg:null};
+let portal={x:W*0.06, y:H*0.68, a:0};
+let lastT=0, tNow=0;
+const TALK_RANGE=86;
+
+/* ---------------- 小工具 ---------------- */
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function hash(n){ const x=Math.sin(n*127.1+311.7)*43758.5453; return x-Math.floor(x); }
+function rnd(s){ return hash(s); }
+function roundRect(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+async function api(path, opt){
+  const r=await fetch(path, Object.assign({credentials:'same-origin'}, opt||{}));
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  return r.json();
+}
 function palette(i){
   const c=['#4aa8c4','#e0a33a','#d9534f','#6fcf8f','#9a7fd8','#e07f9a','#5fb8d6','#c9a15a'];
   const f=['🧙','🧝','🦊','🐸','🐼','🦉','🐙','🐺','🧚','👻','🤖','🦄'];
   return {color:c[i%c.length], face:f[i%f.length]};
 }
 
-async function api(path, opt){
-  const r=await fetch(path, Object.assign({credentials:'same-origin'}, opt||{}));
-  if(!r.ok) throw new Error('HTTP '+r.status);
-  return r.json();
-}
+/* ---------------- 场景静态布局（种子固定） ---------------- */
+const SCENE={buildings:[],trees:[],lamps:[],stones:[],grass:[]};
+(function buildScene(){
+  const defs=[
+    {x:0.14,y:0.27,w:150,h:112,c:'#3f5560',roof:'#5e3b35',name:'钟楼'},
+    {x:0.34,y:0.18,w:180,h:124,c:'#465439',roof:'#6b4434',name:''},
+    {x:0.64,y:0.19,w:196,h:132,c:'#3d4d5e',roof:'#55302d',name:'公告所'},
+    {x:0.82,y:0.31,w:150,h:110,c:'#57482f',roof:'#7a4f2e',name:'酒肆'},
+    {x:0.06,y:0.50,w:118,h:92,c:'#3a4c55',roof:'#4c3931',name:''},
+    {x:0.86,y:0.56,w:122,h:100,c:'#414f57',roof:'#5a3a32',name:''}
+  ];
+  defs.forEach(function(d,i){
+    SCENE.buildings.push({x:d.x*W,y:d.y*H,w:d.w,h:d.h,c:d.c,roof:d.roof,name:d.name,lit:rnd(i*9+1)>0.3});
+  });
+  for(let i=0;i<30;i++){
+    const s=i*17+5, x=rnd(s)*W, y=(0.14+rnd(s+1)*0.80)*H;
+    if(Math.abs(x-W/2)<250 && Math.abs(y-H*0.52)<180) continue;
+    SCENE.trees.push({x:x,y:y,k:0.65+rnd(s+2)*0.55,h:rnd(s+3)});
+  }
+  [[0.28,0.56],[0.72,0.56],[0.50,0.34],[0.50,0.74],[0.20,0.72],[0.80,0.72]].forEach(function(p,i){
+    SCENE.lamps.push({x:p[0]*W,y:p[1]*H,ph:i*1.7});
+  });
+  for(let i=0;i<150;i++){
+    const s=i*5+3;
+    SCENE.stones.push({x:rnd(s)*W,y:(0.18+rnd(s+1)*0.76)*H,r:1+rnd(s+2)*2.2,a:0.10+rnd(s+3)*0.12});
+  }
+  for(let i=0;i<90;i++){
+    const s=i*3+11;
+    SCENE.grass.push({x:rnd(s)*W,y:(0.16+rnd(s+1)*0.80)*H,a:0.10+rnd(s+2)*0.14});
+  }
+})();
+function dayNight(){ return 0.5+0.5*Math.sin(tNow*0.03); }
 
+/* ---------------- 数据加载 ---------------- */
 async function loadChats(){
   try{
     const d=await api('/api/chats?page=personal');
     const list=(d.chats||[]).slice(0,10);
     NPC=list.map(function(c,i){
       const p=palette(i);
-      // 环形排布（围绕地图中心）
-      const ring = i===0?0.24:0.36;
-      const ang = -Math.PI*0.78 + i*(Math.PI*1.56/Math.max(1,list.length-1));
-      const x=W/2+Math.cos(ang)*W*ring*0.92, y=H/2+Math.sin(ang)*H*ring;
-      return {id:c.id,title:c.title||('对话 '+(i+1)),preview:c.preview||'',x:x,y:y,color:p.color,face:p.face,
-              msg_count:c.msg_count||0,lastTs:(c.ts||0)};
+      const ring=0.30;
+      const ang=-Math.PI*0.90 + i*(Math.PI*1.80/Math.max(1,list.length-1));
+      const x=W*0.5+Math.cos(ang)*W*ring*0.92, y=H*0.5+Math.sin(ang)*H*ring;
+      return {id:c.id,title:c.title||('对话 '+(i+1)),preview:c.preview||'',x:x,y:y,
+              color:p.color,face:p.face,msg_count:c.msg_count||0,lastTs:c.ts||0,ph:i*0.8};
     });
-    // 如果还没任何对话，给一个占位 NPC 方便演示
     if(!NPC.length){
-      NPC=[{id:'',title:'新朋友',preview:'还没有对话，按 E 开始新对话',x:W*0.5,y:H*0.4,color:'#4aa8c4',face:'🧙',msg_count:0,lastTs:0}];
+      NPC=[{id:'',title:'新朋友',preview:'还没有对话，走到面前按 E 开始新对话',x:W*0.5,y:H*0.40,
+            color:'#4aa8c4',face:'🧙',msg_count:0,lastTs:0,ph:0}];
     }
     near=null;
-  }catch(e){ console.error('loadChats', e); }
+  }catch(e){ console.error('loadChats',e); }
 }
 
 /* ---------------- 输入 ---------------- */
+function isTyping(t){ return t && (t.tagName==='TEXTAREA'||t.tagName==='INPUT'); }
 addEventListener('keydown', function(e){
   const k=e.key.toLowerCase();
   keys[k]=true;
@@ -124,54 +188,78 @@ addEventListener('keydown', function(e){
   if(k==='escape'){ if(active) closeDlg(); }
 });
 addEventListener('keyup', function(e){ keys[e.key.toLowerCase()]=false; });
-function isTyping(t){ return t && (t.tagName==='TEXTAREA' || t.tagName==='INPUT'); }
+addEventListener('blur', function(){ keys={}; });
+
+(function touchCtrl(){
+  if(!IS_TOUCH) return;
+  const joy=document.getElementById('joystick'), stick=document.getElementById('stick');
+  const act=document.getElementById('actBtn');
+  joy.style.display='block'; act.style.display='block';
+  document.getElementById('hud').style.display='none';
+  let jcx=0, jcy=0;
+  joy.addEventListener('touchstart', function(e){
+    const t=e.touches[0]; const r=joy.getBoundingClientRect();
+    jcx=r.left+r.width/2; jcy=r.top+r.height/2; keys={}; e.preventDefault();
+  },{passive:false});
+  joy.addEventListener('touchmove', function(e){
+    const t=e.touches[0]; if(!t) return;
+    let dx=(t.clientX-jcx)/46, dy=(t.clientY-jcy)/46;
+    const l=Math.hypot(dx,dy); if(l>1){ dx/=l; dy/=l; }
+    stick.style.transform='translate('+(dx*30)+'px,'+(dy*30)+'px)';
+    keys['arrowleft']=dx<-0.28; keys['arrowright']=dx>0.28;
+    keys['arrowup']=dy<-0.28; keys['arrowdown']=dy>0.28;
+    e.preventDefault();
+  },{passive:false});
+  function endJoy(){ keys={}; stick.style.transform=''; }
+  joy.addEventListener('touchend', endJoy);
+  joy.addEventListener('touchcancel', endJoy);
+  act.addEventListener('touchstart', function(e){ interact(); e.preventDefault(); },{passive:false});
+  act.addEventListener('click', function(){ interact(); });
+})();
 
 /* ---------------- 移动 ---------------- */
 function movePlayer(dt){
-  if(active) return;
-  const sp=210*dt;
-  let dx=0,dy=0;
+  if(active){ player.moving=false; return; }
+  const sp=235*dt;
+  let dx=0, dy=0;
   if(keys['a']||keys['arrowleft']) dx-=1;
   if(keys['d']||keys['arrowright']) dx+=1;
   if(keys['w']||keys['arrowup']) dy-=1;
   if(keys['s']||keys['arrowdown']) dy+=1;
   if(dx||dy){
     const l=Math.hypot(dx,dy); dx/=l; dy/=l;
-    player.x=Math.max(30,Math.min(W-30,player.x+dx*sp));
-    player.y=Math.max(60,Math.min(H-30,player.y+dy*sp));
-    player.anim+=dt*8;
+    player.x=clamp(player.x+dx*sp, 36, W-36);
+    player.y=clamp(player.y+dy*sp, 96, H-40);
+    player.anim+=dt*9;
     player.dir = Math.abs(dx)>Math.abs(dy) ? (dx>0?'right':'left') : (dy>0?'down':'up');
-  }
-  // 计算附近 NPC
-  let best=null,bd=72;
-  for(const n of NPC){ const d=Math.hypot(n.x-player.x,n.y-player.y); if(d<bd){bd=d;best=n;} }
+    player.moving=true;
+  } else player.moving=false;
+
+  let best=null, bd=TALK_RANGE;
+  for(const n of NPC){ const d=Math.hypot(n.x-player.x, n.y-player.y); if(d<bd){ bd=d; best=n; } }
   near=best;
-  // 通知使者：有新通知 → 走向玩家
+
   if(noticeNpc.state==='walk'){
-    const ddx=player.x-noticeNpc.x, ddy=player.y-noticeNpc.y, dd=Math.hypot(ddx,ddy);
-    if(dd<70){ noticeNpc.state='here'; }
-    else { const s=420*dt; noticeNpc.x+=ddx/dd*s; noticeNpc.y+=ddy/dd*s; }
+    const ddx=player.x-noticeNpc.x, ddy=player.y-noticeNpc.y, dd=Math.hypot(ddx,ddy)||1;
+    if(dd<TALK_RANGE-8){ noticeNpc.state='here'; }
+    else { const s=260*dt; noticeNpc.x+=ddx/dd*s; noticeNpc.y+=ddy/dd*s; }
   }
-  // 传送门
-  const pd=Math.hypot(portInfo.x-player.x, portInfo.y-player.y);
-  portInfo.a = pd<80 ? Math.min(1,portInfo.a+dt*3) : Math.max(0,portInfo.a-dt*3);
+  const pd=Math.hypot(portal.x-player.x, portal.y-player.y);
+  portal.a = pd<80 ? Math.min(1,portal.a+dt*3) : Math.max(0,portal.a-dt*3);
 }
 
 /* ---------------- 交互 ---------------- */
 function interact(){
   if(active) return;
-  if(noticeNpc.state==='here' && Math.hypot(noticeNpc.x-player.x, noticeNpc.y-player.y)<82){ openNotice(); return; }
+  if(noticeNpc.state==='here' && Math.hypot(noticeNpc.x-player.x, noticeNpc.y-player.y)<TALK_RANGE+6){ openNotice(); return; }
   if(near){ openDlg(near); return; }
-  if(portInfo.a>0.5){ try{ location.href='/'; }catch(e){} }
+  if(portal.a>0.5){ try{ location.href='/'; }catch(e){} }
 }
 
 /* ---------------- 对话面板 ---------------- */
-const dlg=document.getElementById('dlg');
-const dBody=document.getElementById('d-body');
-const dWho=document.getElementById('d-who');
-const dSub=document.getElementById('d-sub');
-const dInp=document.getElementById('d-inp');
-const dBtn=document.getElementById('d-send');
+const dlg=document.getElementById('dlg'), dBody=document.getElementById('d-body');
+const dWho=document.getElementById('d-who'), dSub=document.getElementById('d-sub');
+const dInp=document.getElementById('d-inp'), dBtn=document.getElementById('d-send');
 const dTyping=document.getElementById('d-typing');
 
 function pushMsg(role, text){
@@ -182,20 +270,17 @@ function pushMsg(role, text){
   return d;
 }
 function openDlg(npc){
-  active = npc; dlg.style.display='block';
-  dWho.textContent = npc.face+' '+npc.title;
-  dSub.textContent = (npc.id?'对话 · '+npc.msg_count+' 条消息':'新对话（发送第一条消息就会创建）');
-  dBody.innerHTML='';
-  dInp.value=''; dInp.focus();
-  loadHistory(npc).then(function(){ dBody.scrollTop = dBody.scrollHeight; });
+  active=npc; dlg.style.display='block';
+  dWho.textContent=npc.face+' '+npc.title;
+  dSub.textContent=(npc.id?'对话 · '+npc.msg_count+' 条消息':'新对话（发送第一条消息就会创建）');
+  dBody.innerHTML=''; dInp.value=''; dInp.focus();
+  loadHistory(npc).then(function(){ dBody.scrollTop=dBody.scrollHeight; });
 }
 async function loadHistory(npc){
   if(!npc.id){ pushMsg('bot','你好，我是新来的。对我说一句话开始吧～'); return; }
   try{
     const d=await api('/api/history?page=personal&chat_id='+encodeURIComponent(npc.id));
-    (d.messages||[]).forEach(function(m){
-      pushMsg(m.role==='user'?'me':'bot', m.content||'');
-    });
+    (d.messages||[]).forEach(function(m){ pushMsg(m.role==='user'?'me':'bot', m.content||''); });
     if(!(d.messages||[]).length) pushMsg('bot','（这个对话里还没有消息，先打个招呼吧）');
   }catch(e){ pushMsg('bot','读取历史失败：'+e.message); }
 }
@@ -207,13 +292,14 @@ async function sendMsg(){
   dInp.value=''; pushMsg('me', txt);
   dBtn.disabled=true; dTyping.style.display='block';
   try{
-    // 没有会话则先建一个
     if(!active.id){
-      const nw=await api('/api/chats/new',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({page:'personal',title:txt.slice(0,20)})});
+      const nw=await api('/api/chats/new',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({page:'personal',title:txt.slice(0,20)})});
       active.id=nw.chat.id; active.title=nw.chat.title||active.title;
       dWho.textContent=active.face+' '+active.title;
     }
-    const resp=await fetch('/api/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+    const resp=await fetch('/api/chat',{method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/json'},
       body:JSON.stringify({page:'personal',message:txt,chat_id:active.id})});
     if(!resp.ok||!resp.body) throw new Error('HTTP '+resp.status);
     const reader=resp.body.getReader(), dec=new TextDecoder(); let buf='', doneAnswer='';
@@ -224,175 +310,263 @@ async function sendMsg(){
       while((idx=buf.indexOf('\n\n'))>=0){
         const chunk=buf.slice(0,idx); buf=buf.slice(idx+2);
         if(chunk.indexOf('data: ')!==0) continue;
-        try{
-          const ev=JSON.parse(chunk.slice(6));
-          if(ev.event==='done' && ev.data){
-            doneAnswer = ev.data.answer || ev.data.judgement || '（无回复）';
-          }
+        try{ const ev=JSON.parse(chunk.slice(6));
+          if(ev.event==='done' && ev.data) doneAnswer=ev.data.answer||ev.data.judgement||'（无回复）';
         }catch(e){}
       }
     }
     pushMsg('bot', doneAnswer||'（无回复）');
-    // 刷新 NPC 预览
     active.preview=(doneAnswer||'').slice(0,60);
-  }catch(e){
-    pushMsg('bot','⚠ '+(e.message||'出错了'));
-  }finally{
-    dBtn.disabled=false; dTyping.style.display='none'; dInp.focus();
-  }
+  }catch(e){ pushMsg('bot','⚠ '+(e.message||'出错了')); }
+  finally{ dBtn.disabled=false; dTyping.style.display='none'; dInp.focus(); }
 }
 dBtn.onclick=sendMsg;
-dInp.addEventListener('keydown', function(e){
-  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendMsg(); }
-});
+dInp.addEventListener('keydown', function(e){ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendMsg(); } });
 document.getElementById('d-close').onclick=closeDlg;
+document.getElementById('backHome').onclick=function(){ try{ location.href='/'; }catch(e){} };
 
 /* ---------------- 通知使者 ---------------- */
 async function pollNotices(){
   try{
     const d=await api('/api/notices');
-    const items=(d.items||[]).filter(function(x){return !x.read;});
+    const items=(d.items||[]).filter(function(x){ return !x.read; });
     if(items.length){
-      noticeNpc.msg={ title:items[0].title||'新通知', text:items[0].text||'', id:items[0].id, count:items.length };
-      // 有新通知：使者走到玩家身边（起点在地图右上，沿直线走过去）
-      if(noticeNpc.state!=='here'){ noticeNpc.x=W*0.86; noticeNpc.y=H*0.22; noticeNpc.state='walk'; }
-    }else{
-      noticeNpc.msg=null; noticeNpc.state='idle';
-    }
+      noticeNpc.msg={title:items[0].title||'新通知', text:items[0].text||'', id:items[0].id, count:items.length};
+      if(noticeNpc.state!=='here' && noticeNpc.state!=='walk'){
+        noticeNpc.x=W*0.05; noticeNpc.y=H*0.34; noticeNpc.state='walk';
+      }
+    }else if(noticeNpc.state!=='walk'){ noticeNpc.msg=null; noticeNpc.state='idle'; }
   }catch(e){}
 }
 function openNotice(){
   if(!noticeNpc.msg) return;
+  const m=noticeNpc.msg;
   dWho.textContent='📯 通知使者';
   dSub.textContent='有新的通知送来了';
-  dBody.innerHTML='';
-  dlg.style.display='block'; active=null;
-  noticeNpc.msg.__showing=true;
-  const m=noticeNpc.msg;
-  dBody.innerHTML='';
+  dBody.innerHTML=''; dlg.style.display='block'; active=null;
   const d=document.createElement('div'); d.className='msg bot';
   d.innerHTML='<u>通知使者</u>'+esc(m.title)+'\n\n'+esc(m.text)+(m.count>1?'\n\n（还有 '+(m.count-1)+' 条未读）':'');
   dBody.appendChild(d);
   const btn=document.createElement('button'); btn.textContent='知道了'; btn.className='x'; btn.style.margin='6px 0';
   btn.onclick=async function(){
-    try{ if(m.id) await api('/api/notices/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:m.id})}); }catch(e){}
+    try{ if(m.id) await api('/api/notices/read',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({id:m.id})}); }catch(e){}
     noticeNpc.state='idle'; noticeNpc.msg=null; dlg.style.display='none';
     toast('通知已读'); pollNotices();
   };
   dBody.appendChild(btn);
-  dBody.scrollTop=0;
 }
-function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 let toastTm=null;
-function toast(t){ const e=document.getElementById('toast'); e.textContent=t; e.style.display='block'; clearTimeout(toastTm); toastTm=setTimeout(function(){ e.style.display='none'; }, 2200); }
+function toast(t){ const e=document.getElementById('toast'); e.textContent=t; e.style.display='block';
+  clearTimeout(toastTm); toastTm=setTimeout(function(){ e.style.display='none'; },2200); }
 
-/* ---------------- 绘制 ---------------- */
-function draw(dt){
-  const t=performance.now()/1000;
-  // 背景
-  const g=ctx.createLinearGradient(0,0,0,H);
-  g.addColorStop(0,'#0b1d2a'); g.addColorStop(.55,'#0d2836'); g.addColorStop(1,'#0a1a24');
-  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
-  // 星星
-  for(let i=0;i<60;i++){
-    const sx=(i*97)%W, sy=(i*53)%(H*0.45);
-    ctx.globalAlpha=0.25+0.25*Math.sin(t*1.3+i);
-    ctx.fillStyle='#9ad4e6'; ctx.fillRect(sx,sy,2,2);
+/* ============================================================
+   绘制：像素内部分辨率 640x400，放大 2 倍
+   ============================================================ */
+function drawScene(){
+  const t=tNow;
+  const night=dayNight();
+  const amb=lerp(0.04,0.46,night);
+
+  const sky=pxc.createLinearGradient(0,0,0,PH);
+  sky.addColorStop(0,'#0b1f2e'); sky.addColorStop(0.40,'#123447'); sky.addColorStop(0.42,'#163847'); sky.addColorStop(1,'#1a3a3a');
+  pxc.fillStyle=sky; pxc.fillRect(0,0,PW,PH);
+
+  // 远山
+  pxc.fillStyle='#0e2a36';
+  pxc.beginPath(); pxc.moveTo(0,120);
+  for(let x=0;x<=PW;x+=20){ pxc.lineTo(x, 118 - 26*hash(x*0.13+2) - 10*Math.sin(x*0.02)); }
+  pxc.lineTo(PW,PH); pxc.lineTo(0,PH); pxc.fill();
+
+  // 地面
+  const gy=PH*0.42;
+  pxc.fillStyle='#1b4a3e'; pxc.fillRect(0,gy,PW,PH-gy);
+  for(const g of SCENE.grass){ pxc.fillStyle='rgba(120,200,150,'+g.a+')'; pxc.fillRect(g.x/2, g.y/2, 2, 3); }
+  pxc.fillStyle='rgba(120,102,64,.55)';
+  pxc.fillRect(PW*0.46, gy, PW*0.08, PH-gy);
+  pxc.fillRect(0, PH*0.60, PW, PH*0.055);
+  pxc.fillStyle='rgba(130,110,70,.5)';
+  pxc.beginPath(); pxc.ellipse(PW/2, PH*0.58, 96, 40, 0, 0, Math.PI*2); pxc.fill();
+  pxc.strokeStyle='rgba(180,160,110,.28)'; pxc.lineWidth=1.5; pxc.stroke();
+  for(const s of SCENE.stones){ pxc.fillStyle='rgba(210,190,150,'+(s.a*0.6)+')'; pxc.fillRect(s.x/2, s.y/2, s.r, s.r); }
+
+  // 所有可遮挡对象按 y 排序
+  const all=[];
+  SCENE.buildings.forEach(function(b){ all.push({y:b.y, fn:function(){ drawBuilding(pxc,b,night,t); }}); });
+  SCENE.trees.forEach(function(tr){ all.push({y:tr.y, fn:function(){ drawTree(pxc,tr,t); }}); });
+  SCENE.lamps.forEach(function(l){ all.push({y:l.y, fn:function(){ drawLamp(pxc,l,t,night); }}); });
+  all.push({y:portal.y, fn:function(){ drawPortal(pxc,portal,t); }});
+  NPC.forEach(function(n){ if(n) all.push({y:n.y, fn:function(){ drawActor(pxc,n, n===near, t, n.color, n.face, n.title, false); }}); });
+  if(noticeNpc.msg) all.push({y:noticeNpc.y, fn:function(){ drawActor(pxc,noticeNpc, false, t, '#e0a33a','📯', noticeNpc.state==='here'?'通知使者（有未读）':'通知使者', true); }});
+  all.push({y:player.y, fn:function(){ drawPlayerPx(pxc,player,t); }});
+  all.sort(function(a,b){ return a.y-b.y; }).forEach(function(d){ d.fn(); });
+
+  // 景深雾
+  const fog=pxc.createLinearGradient(0,gy,0,PH);
+  fog.addColorStop(0,'rgba(18,48,63,.55)'); fog.addColorStop(0.35,'rgba(18,48,63,.08)'); fog.addColorStop(1,'rgba(18,48,63,0)');
+  pxc.fillStyle=fog; pxc.fillRect(0,gy,PW,PH-gy);
+
+  if(amb>0.01){ pxc.fillStyle='rgba(8,16,30,'+amb+')'; pxc.fillRect(0,0,PW,PH); }
+  if(night>0.35){
+    for(let i=0;i<40;i++){
+      const sx=rnd(i*7+1)*PW, sy=rnd(i*7+2)*gy*0.8;
+      pxc.fillStyle='rgba(190,225,240,'+(0.25+0.35*Math.sin(t*1.6+i)*night)+')'; pxc.fillRect(sx,sy,1,1);
+    }
   }
-  ctx.globalAlpha=1;
-  // 地面：草地色块 + 小路
-  ctx.fillStyle='rgba(30,74,58,.45)'; ctx.fillRect(0,H*0.22,W,H*0.78);
-  ctx.strokeStyle='rgba(150,190,160,.22)'; ctx.lineWidth=2;
-  for(let i=0;i<8;i++){ const yy=H*0.3+i*36; ctx.beginPath(); ctx.moveTo(0,yy+Math.sin(t+i)*4); ctx.lineTo(W,yy+Math.cos(t*0.7+i)*4); ctx.stroke(); }
-  // 小路（环形）
-  ctx.strokeStyle='rgba(120,98,60,.5)'; ctx.lineWidth=16; ctx.beginPath(); ctx.arc(W/2,H/2,Math.min(W,H)*0.36,0,Math.PI*2); ctx.stroke();
 
-  // 传送门（回正常界面）
-  ctx.save(); ctx.translate(portInfo.x, portInfo.y);
-  const pr=24+portInfo.a*6;
-  const pg=ctx.createRadialGradient(0,0,4,0,0,pr);
-  pg.addColorStop(0,'rgba(143,208,226,'+(0.5+portInfo.a*0.4)+')'); pg.addColorStop(1,'rgba(74,168,196,0)');
-  ctx.fillStyle=pg; ctx.beginPath(); ctx.arc(0,0,pr,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle='#bfe6f1'; ctx.font='12px sans-serif'; ctx.textAlign='center';
-  ctx.fillText(portInfo.a>0.5?'走进传送门回主界面':'↩ 回主界面',0,pr+14);
-  ctx.restore();
+  ctx.clearRect(0,0,W,H);
+  ctx.drawImage(pcv, 0,0, PW,PH, 0,0, W,H);
+  drawHint(t);
+}
+function lerp(a,b,t){ return a+(b-a)*t; }
 
-  // NPC
-  for(const n of NPC){
-    drawNpc(n.x, n.y, n.color, n.face, n.title, n===near, t);
+function drawBuilding(c,b,night,t){
+  const x=b.x/2, y=b.y/2, w=b.w/2, h=b.h/2;
+  c.fillStyle='rgba(0,0,0,.28)';
+  c.beginPath(); c.ellipse(x+w/2, y+h*0.96, w*0.56, 7, 0,0,Math.PI*2); c.fill();
+  c.fillStyle=b.c; c.fillRect(x, y-h, w, h);
+  c.fillStyle='rgba(255,255,255,.07)'; c.fillRect(x, y-h, w*0.5, h);
+  c.fillStyle='rgba(0,0,0,.16)'; c.fillRect(x+w*0.72, y-h, w*0.28, h);
+  c.fillStyle=b.roof;
+  c.beginPath(); c.moveTo(x-6, y-h); c.lineTo(x+w+6, y-h); c.lineTo(x+w-4, y-h-14); c.lineTo(x+4, y-h-14); c.closePath(); c.fill();
+  c.fillStyle='rgba(255,255,255,.12)'; c.fillRect(x-2, y-h-14, w*0.45, 2);
+  const dx=x+w*0.42, dy=y-h*0.62, dw=w*0.18, dh=h*0.62;
+  c.fillStyle='#241a14'; c.fillRect(dx, dy+dh*0.35, dw, dh*0.65);
+  c.fillStyle='#c9a15a'; c.fillRect(dx+dw*0.72, dy+dh*0.66, 1.6, 1.6);
+  const lit = night>0.45 && b.lit;
+  c.fillStyle=lit?'rgba(255,214,130,.95)':'#1c2a30';
+  c.fillRect(x+w*0.12, y-h*0.72, w*0.14, h*0.20);
+  c.fillRect(x+w*0.74, y-h*0.72, w*0.14, h*0.20);
+  if(lit){
+    c.fillStyle='rgba(255,214,130,.18)';
+    c.beginPath(); c.arc(x+w*0.19, y-h*0.62, 9,0,Math.PI*2); c.fill();
+    c.beginPath(); c.arc(x+w*0.81, y-h*0.62, 9,0,Math.PI*2); c.fill();
   }
-  // 通知使者
-  if(noticeNpc.msg){ drawNpc(noticeNpc.x, noticeNpc.y, noticeNpc.color, '📯', noticeNpc.state==='here'?'通知使者（有未读）':'通知使者', false, t, true); }
-
-  // 玩家
-  drawPlayer(player.x, player.y, t);
-
-  // 交互提示
+  if(b.name){
+    c.fillStyle='rgba(8,16,22,.78)'; c.fillRect(x+w*0.18, y-h-30, w*0.64, 9);
+    c.fillStyle='#d8f2f8'; c.font='7px "Microsoft YaHei",sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+    c.fillText(b.name, x+w/2, y-h-25);
+  }
+}
+function drawTree(c,tr,t){
+  const x=tr.x/2, y=tr.y/2, k=tr.k;
+  c.fillStyle='rgba(0,0,0,.22)';
+  c.beginPath(); c.ellipse(x, y+3, 8*k, 3*k, 0,0,Math.PI*2); c.fill();
+  c.fillStyle='#2a2016'; c.fillRect(x-1.5, y-9*k, 3, 11*k);
+  const sway=Math.sin(t*1.1+tr.h*6)*1.2;
+  c.fillStyle='#1e5a3c'; c.beginPath(); c.arc(x+sway, y-15*k, 9*k, 0, Math.PI*2); c.fill();
+  c.fillStyle='#2b7048';
+  c.beginPath(); c.arc(x-5*k+sway, y-12*k, 6*k, 0, Math.PI*2); c.fill();
+  c.beginPath(); c.arc(x+5*k+sway, y-12*k, 6*k, 0, Math.PI*2); c.fill();
+  c.fillStyle='rgba(160,235,180,.16)'; c.beginPath(); c.arc(x-2*k+sway, y-18*k, 4*k, 0, Math.PI*2); c.fill();
+}
+function drawLamp(c,l,t,night){
+  const x=l.x/2, y=l.y/2;
+  c.fillStyle='rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(x, y+2, 5, 2, 0,0,Math.PI*2); c.fill();
+  c.fillStyle='#3a4650'; c.fillRect(x-1, y-16, 2, 18);
+  c.fillStyle=night>0.45?'rgba(255,220,150,.95)':'#587078';
+  c.beginPath(); c.arc(x, y-18, 2.6, 0, Math.PI*2); c.fill();
+  if(night>0.45){
+    const g=c.createRadialGradient(x,y-18,1,x,y-18,26);
+    g.addColorStop(0,'rgba(255,210,120,.42)'); g.addColorStop(1,'rgba(255,210,120,0)');
+    c.fillStyle=g; c.beginPath(); c.arc(x,y-18,26,0,Math.PI*2); c.fill();
+  }
+}
+function drawPortal(c,p,t){
+  const x=p.x/2, y=p.y/2, r=13+p.a*4;
+  c.save(); c.translate(x,y);
+  const g=c.createRadialGradient(0,0,2,0,0,r);
+  g.addColorStop(0,'rgba(143,208,226,'+(0.45+p.a*0.4)+')'); g.addColorStop(0.6,'rgba(74,168,196,.25)'); g.addColorStop(1,'rgba(74,168,196,0)');
+  c.fillStyle=g; c.beginPath(); c.arc(0,0,r,0,Math.PI*2); c.fill();
+  c.strokeStyle='rgba(180,235,250,.6)'; c.lineWidth=1.5; c.beginPath(); c.ellipse(0,0,r*0.62,r*0.3,0,0,Math.PI*2); c.stroke();
+  c.restore();
+}
+function drawActor(c,a,highlight,t,color,face,name,isNotice){
+  const x=a.x/2, y=a.y/2;
+  const bob=Math.sin(t*2.4+(a.ph||0))*1.5;
+  const pulse=highlight?1+0.08*Math.sin(t*6):1;
+  c.fillStyle='rgba(0,0,0,.32)'; c.beginPath(); c.ellipse(x, y+1, 12, 4, 0,0,Math.PI*2); c.fill();
+  if(highlight||isNotice){
+    c.beginPath(); c.ellipse(x, y-1, 19*pulse, 9, 0,0,Math.PI*2);
+    c.fillStyle=isNotice?'rgba(224,163,58,.16)':'rgba(74,168,196,.16)'; c.fill();
+    c.strokeStyle=isNotice?'#e0a33a':'#4aa8c4'; c.lineWidth=1.5; c.stroke();
+  }
+  const bg=c.createRadialGradient(x-4,y-14+bob,2,x,y-8+bob,13);
+  bg.addColorStop(0,'rgba(255,255,255,.35)'); bg.addColorStop(1,color);
+  c.beginPath(); c.arc(x, y-10+bob, 9, 0, Math.PI*2); c.fillStyle=bg; c.fill();
+  c.lineWidth=1.2; c.strokeStyle='rgba(255,255,255,.35)'; c.stroke();
+  c.fillStyle='#08151c';
+  c.fillRect(x-3, y-11+bob, 1.6, 2.2); c.fillRect(x+1.4, y-11+bob, 1.6, 2.2);
+  c.strokeStyle='#08151c'; c.lineWidth=1;
+  c.beginPath(); c.arc(x, y-8+bob, 2.4, 0.15, Math.PI-0.15); c.stroke();
+  c.font='7px sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(face, x, y-22+bob);
+  c.font='7px "Microsoft YaHei",sans-serif';
+  const tw=c.measureText(name).width+8;
+  c.fillStyle='rgba(6,14,20,.72)'; roundRect(c, x-tw/2, y+4, tw, 9, 3); c.fill();
+  c.fillStyle='#dff1f6'; c.fillText(name, x, y+8.6);
+}
+function drawPlayerPx(c,p,t){
+  const x=p.x/2, y=p.y/2;
+  const step=p.moving?Math.sin(p.anim)*1.6:0;
+  c.fillStyle='rgba(0,0,0,.34)'; c.beginPath(); c.ellipse(x, y+1, 12, 4, 0,0,Math.PI*2); c.fill();
+  const g=c.createRadialGradient(x,y+2,2,x,y+2,16);
+  g.addColorStop(0,'rgba(143,208,226,.30)'); g.addColorStop(1,'rgba(143,208,226,0)');
+  c.fillStyle=g; c.beginPath(); c.arc(x,y+2,16,0,Math.PI*2); c.fill();
+  c.fillStyle='#1d3d4c'; c.fillRect(x-5, y-4, 3, 6+step); c.fillRect(x+2, y-4, 3, 6-step);
+  c.fillStyle='#2f6f86'; roundRect(c, x-6, y-13, 12, 12, 3); c.fill();
+  c.fillStyle='#8fd0e2'; c.beginPath(); c.arc(x, y-17, 6.4, 0, Math.PI*2); c.fill();
+  c.fillStyle='#08151c'; c.fillRect(x-2.6, y-18, 1.4, 1.8); c.fillRect(x+1.2, y-18, 1.4, 1.8);
+  c.font='7px "Microsoft YaHei",sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+  c.fillStyle='rgba(6,14,20,.7)'; roundRect(c,x-8,y+5,16,9,3); c.fill();
+  c.fillStyle='#bfe6f1'; c.fillText('我', x, y+9.6);
+}
+function drawHint(t){
   const tip=document.getElementById('tip');
-  if(active){ tip.style.display='none'; }
-  else if(noticeNpc.state==='here' && Math.hypot(noticeNpc.x-player.x, noticeNpc.y-player.y)<82){
-    tip.innerHTML='<span class="e">E</span> 听通知使者说新消息'; tip.style.display='block';
-  } else if(near){
-    tip.innerHTML='<span class="e">E</span> 和「'+esc(near.title)+'」说话'; tip.style.display='block';
-  } else if(portInfo.a>0.5){
-    tip.innerHTML='<span class="e">E</span> 回到主界面'; tip.style.display='block';
-  } else tip.style.display='none';
-}
-
-function drawNpc(x,y,color,face,name,highlight,t,notif){
-  ctx.save(); ctx.translate(x,y);
-  // 光环
-  const pulse = highlight ? 1+0.08*Math.sin(t*6) : 1;
-  if(highlight || notif){
-    ctx.beginPath(); ctx.arc(0,0,32*pulse,0,Math.PI*2);
-    ctx.fillStyle = notif ? 'rgba(224,163,58,.16)' : 'rgba(74,168,196,.16)'; ctx.fill();
-    ctx.strokeStyle = notif ? '#e0a33a' : '#4aa8c4'; ctx.lineWidth=2; ctx.stroke();
+  if(active){ tip.style.display='none'; return; }
+  let html='';
+  if(noticeNpc.state==='here' && Math.hypot(noticeNpc.x-player.x, noticeNpc.y-player.y)<TALK_RANGE+6){
+    html='<span class="e">E</span> 听通知使者说新消息';
+  }else if(near){
+    html='<span class="e">E</span> 和「'+esc(near.title)+'」说话';
+  }else if(portal.a>0.5){
+    html='<span class="e">E</span> 回到主界面';
   }
-  // 身体
-  const bg=ctx.createRadialGradient(-8,-10,4,0,0,26);
-  bg.addColorStop(0, '#ffffff33'); bg.addColorStop(1, color);
-  ctx.beginPath(); ctx.arc(0,0,22,0,Math.PI*2); ctx.fillStyle=bg; ctx.fill();
-  ctx.lineWidth=2; ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.stroke();
-  // 表情
-  ctx.font='22px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(face,0,1);
-  // 名字
-  ctx.font='12px "Microsoft YaHei",sans-serif'; ctx.textBaseline='alphabetic';
-  ctx.fillStyle='rgba(6,14,20,.75)';
-  const tw=ctx.measureText(name).width+14;
-  roundRect(-tw/2, 30, tw, 19, 6); ctx.fill();
-  ctx.fillStyle='#dff1f6'; ctx.fillText(name, 0, 44);
-  ctx.restore();
-}
-function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+  if(html){ tip.innerHTML=html; tip.style.display='block'; } else tip.style.display='none';
 
-function drawPlayer(x,y,t){
-  ctx.save(); ctx.translate(x,y);
-  // 脚下光
-  const g=ctx.createRadialGradient(0,12,2,0,12,28);
-  g.addColorStop(0,'rgba(143,208,226,.32)'); g.addColorStop(1,'rgba(143,208,226,0)');
-  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,12,28,0,Math.PI*2); ctx.fill();
-  // 身体（简化小人）
-  const bob = Math.sin(player.anim)*2;
-  ctx.fillStyle='#2f6f86'; roundRect(-11,-8+bob,22,20,7); ctx.fill();
-  ctx.fillStyle='#8fd0e2'; ctx.beginPath(); ctx.arc(0,-16+bob,10,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle='#0a1a24'; ctx.beginPath(); ctx.arc(-3.5,-18+bob,1.6,0,Math.PI*2); ctx.arc(3.5,-18+bob,1.6,0,Math.PI*2); ctx.fill();
-  // 名字
-  ctx.font='11.5px "Microsoft YaHei",sans-serif'; ctx.textAlign='center'; ctx.fillStyle='#bfe6f1'; ctx.fillText('我',0,34);
-  ctx.restore();
+  const cands=[];
+  if(noticeNpc.msg && noticeNpc.state==='here') cands.push({x:noticeNpc.x, y:noticeNpc.y-34, c:'#e0a33a'});
+  if(near && !active) cands.push({x:near.x, y:near.y-34, c:'#4aa8c4'});
+  for(const b of cands){
+    const bx=b.x, by=b.y+Math.sin(t*3)*3;
+    ctx.save();
+    ctx.fillStyle='rgba(6,14,20,.85)'; ctx.strokeStyle=b.c; ctx.lineWidth=2;
+    roundRect(ctx, bx-13, by-13, 26, 26, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle=b.c; ctx.font='bold 14px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('E', bx, by+1);
+    ctx.restore();
+  }
 }
 
 /* ---------------- 主循环 ---------------- */
 function loop(now){
   if(!lastT) lastT=now;
   const dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
+  tNow+=dt;
   movePlayer(dt);
-  draw(dt);
+  drawScene();
   requestAnimationFrame(loop);
 }
 
 /* ---------------- 启动 ---------------- */
 (async function boot(){
-  window.__game={player:player, get NPC(){return NPC;}, interact:interact, openDlg:openDlg, closeDlg:closeDlg, get near(){return near;}, get notice(){return noticeNpc;}, noticeWalk:function(){ noticeNpc.x=player.x+60; noticeNpc.y=player.y-10; noticeNpc.state='here'; }};
+  window.__game={
+    get player(){ return player; },
+    get NPC(){ return NPC; },
+    interact: interact, openDlg: openDlg, closeDlg: closeDlg,
+    get near(){ return near; }, get notice(){ return noticeNpc; },
+    noticeWalk: function(){ noticeNpc.x=player.x+56; noticeNpc.y=player.y-12; noticeNpc.state='here'; },
+    tp: function(x,y){ player.x=x; player.y=y; }
+  };
   await loadChats();
   await pollNotices();
   setInterval(pollNotices, 6000);
@@ -400,5 +574,6 @@ function loop(now){
 })();
 })();
 </script>
+<!--abb:mobilefit-->
 </body>
 </html>

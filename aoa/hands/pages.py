@@ -244,6 +244,9 @@ def _cols(v):
         raise HandError(f"cols 只能是 1/2/3: {v!r}") from None
 
 
+_APP_URL_RE = re.compile(r"^(/grpapp/[A-Za-z0-9_-]{1,40}|https?://.+)$")
+
+
 def _normalize(cfg):
     cfg = cfg if isinstance(cfg, dict) else {}
     style = cfg.get("style") if isinstance(cfg.get("style"), dict) else {}
@@ -257,7 +260,11 @@ def _normalize(cfg):
         if tid in seen:
             continue
         seen.add(tid)
-        tabs.append({"id": tid, "title": _txt(t.get("title") or f"标签页{i + 1}", 20) or f"标签页{i + 1}"})
+        t_out = {"id": tid, "title": _txt(t.get("title") or f"标签页{i + 1}", 20) or f"标签页{i + 1}"}
+        app_url = str(t.get("app") or "").strip()
+        if app_url and _APP_URL_RE.match(app_url):
+            t_out["app"] = app_url[:300]
+        tabs.append(t_out)
         if len(tabs) >= MAX_TABS:
             break
     sub = {"tabs": tabs}
@@ -323,8 +330,15 @@ def _ctx_load(ctx):
 
 def _save(ctx, page, owner, cfg, summary):
     user = ctx.get("user") or {}
-    return store.page_cfg_set(page, owner, _normalize(cfg), actor=user.get("username", ""),
-                              actor_name=user.get("name", ""), summary=summary)
+    rev = store.page_cfg_set(page, owner, _normalize(cfg), actor=user.get("username", ""),
+                             actor_name=user.get("name", ""), summary=summary)
+    # 任何页面配置/标签页/组件改动：通知前端自动重绘（不用刷新网页）
+    try:
+        from .. import hotreload as _hr
+        _hr.bump(summary or "page config")
+    except Exception:  # noqa: BLE001
+        pass
+    return rev
 
 
 def _describe(page, owner, cfg):
@@ -587,6 +601,7 @@ def _widget_from(args, existing=None, cfg=None):
         w["url"] = _txt(u, 500)
         h = pick_any(args, "height", "高")
         w["height"] = int(h) if h is not None else int(ex.get("height", 600) or 600)
+        w["full"] = bool(pick_any(args, "full", "全屏", "占满", "fullpage") or (ex.get("full") if ex else False))
     elif typ == "note":
         text = pick_any(args, "text", "content", "body", "正文", "内容", "文本", "message", "note", "便签内容", "正文内容")
         if text is None and ex.get("type") == "note" and str(ex.get("text") or "").strip():
@@ -1084,8 +1099,17 @@ def _run_tab_add(ctx, args):
         if str(t.get("title", "")) == title:
             raise HandError(f"已存在同名标签页「{title}」（id={t.get('id')}）；可直接把组件放进 {t.get('id')}")
     tid = _next_tab_id(cfg)
-    tabs.append({"id": tid, "title": title})
-    new_rev = _save(ctx, page, owner, cfg, f"新增标签页 {tid}「{title}」")
+    app_url = str(pick_any(args, "app", "url", "src", "整页", "工具地址") or "").strip()
+    if app_url and not _APP_URL_RE.match(app_url):
+        raise HandError("app 只允许 /grpapp/<name> 或 http(s):// 开头的整页地址")
+    tab_obj = {"id": tid, "title": title}
+    if app_url:
+        tab_obj["app"] = app_url[:300]
+    tabs.append(tab_obj)
+    new_rev = _save(ctx, page, owner, cfg, f"新增标签页 {tid}「{title}」" + (f" 整页工具 {app_url[:40]}" if app_url else ""))
+    if app_url:
+        return (f"已为{PAGE_LABEL[page]}（归属 {owner}）新增**整页工具标签页**：{tid}「{title}」→ {app_url}。"
+                f"这个标签就是一个完整独立的小工具，点开标签即占满整个页面；版本 rev={new_rev}。")
     return (f"已为{PAGE_LABEL[page]}（归属 {owner}）新增专用标签页：{tid}「{title}」。"
             f"把组件放进去：page.widget_layout {{\"ids\":[\"w1\",\"w2\"],\"position\":\"tab:{tid}\"}}"
             f" 或 page.widget_add {{\"position\":\"tab:{tid}\",...}}。版本 rev={new_rev}。")
@@ -1157,7 +1181,7 @@ def _preview_tab_update(ctx, args):
 register_action({
     "id": "page.tab_add", "label": "页面新增专用标签页", "aliases": ["新建标签页", "加标签页", "新增tab", "tab_add", "加标签", "标签页"],
     "hand": "pages", "kind": "write", "risk": "low", "min_scope": "self",
-    "desc": "在当前页面顶部新增一个自定义专用标签页（如「工作台」「值班台」），之后用 page.widget_layout/page.widget_add 把组件放进去（position=tab:<id>）；个人页只影响自己，部门页部门负责人，公司页管理员",
+    "desc": "在当前页面顶部新增一个自定义专用标签页（如「工作台」「值班台」）。两种用法：① 给 app=/grpapp/<name> → 这就是一个**整页工具标签**，点开占满整页（完整 HTML 工具/游戏/看板，不再是小框）；② 不给 app → 之后用 page.widget_layout/page.widget_add 把组件放进去（position=tab:<id>）；个人页只影响自己，部门页部门负责人，公司页管理员",
     "params": 'how 用 JSON：{"title":"工作台"}（标签页名称）',
     "preview": _preview_tab_add, "run": _run_tab_add,
 })
@@ -1504,6 +1528,11 @@ def _run_fullscreen(ctx, args):
         raise HandError("url 只允许 /grpapp/<name> 或 http(s)://")
     cfg["fullscreen"] = {"url": _txt(url, 300), "title": title}
     new_rev = _save(ctx, page, owner, cfg, f"全屏接管 -> {url[:60]}")
+    try:
+        from .. import hotreload as _hr
+        _hr.bump("page.fullscreen " + url[:40])
+    except Exception:  # noqa: BLE001
+        pass
     return (f"已把{PAGE_LABEL[page]}（归属 {owner}）整个页面变成：{url}" + (f"「{title}」" if title else "")
             + f"（rev={new_rev}）。整个界面现在只显示这个页面，聊天区/顶栏都让位；"
               "要退出全屏：page.fullscreen_off，或用户说「回到正常界面」。")
@@ -1513,6 +1542,11 @@ def _run_fullscreen_off(ctx, args):
     page, owner, cfg, _ = _ctx_load(ctx)
     cfg.pop("fullscreen", None)
     new_rev = _save(ctx, page, owner, cfg, "退出全屏接管")
+    try:
+        from .. import hotreload as _hr
+        _hr.bump("page.fullscreen_off")
+    except Exception:  # noqa: BLE001
+        pass
     return f"已退出全屏接管，{PAGE_LABEL[page]} 恢复正常界面（rev={new_rev}）。"
 
 

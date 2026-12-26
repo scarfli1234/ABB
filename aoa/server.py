@@ -264,6 +264,11 @@ class Handler(BaseHTTPRequestHandler):
             if not setup.is_initialized():
                 self._send(200, "text/html; charset=utf-8", ui.SETUP_HTML)
                 return
+            try:
+                from . import hotreload as _hr
+                _hr.bump_ui_sha()
+            except Exception:  # noqa: BLE001
+                pass
             self._send(200, "text/html; charset=utf-8", ui.HTML)
             return
         if path.startswith("/assets/"):
@@ -367,6 +372,30 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 self._json({"ok": False, "message": f"采集失败：{e}"}, 500)
             return
+        if path == "/api/ui/mobile_status":
+            from . import mobilefit as _mf
+            name = str(qs.get("name", [""])[0] or "").strip()
+            self._json({"ok": True, "status": _mf.status(name)})
+            return
+
+        if path == "/api/live":
+            try:
+                from . import hotreload as _hr
+                _hr.refresh_if_needed()
+            except Exception:  # noqa: BLE001
+                pass
+            u = self._user()
+            if not u:
+                self._json({"ok": False, "message": "请先登录"}, 401)
+                return
+            try:
+                from . import hotreload as _hr
+                st = _hr.rev()
+                self._json({"ok": True, "rev": st.get("rev"), "ts": st.get("ts"),
+                            "ui_sha": st.get("ui_sha"), "last": st.get("last") or []})
+            except Exception as e:  # noqa: BLE001
+                self._json({"ok": False, "message": str(e)}, 500)
+            return
         if path == "/api/self/health":
             u = self._user()
             if not u:
@@ -456,7 +485,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             scope = u.get("scope", "self")
             can_edit = True if page == "personal" else (page == "dept" and scope in ("dept", "all")) or (page == "company" and scope == "all")
+            try:
+                from . import hotreload as _hr
+                _rev = _hr.rev()
+            except Exception:  # noqa: BLE001
+                _rev = {"rev": 1, "ui_sha": ""}
             self._json({"ok": True, **st, "can_edit": bool(can_edit),
+                        "hot_rev": _rev.get("rev"), "hot_ui_sha": _rev.get("ui_sha"),
                         "company_requires_approval": bool(config.get("approval.company_requires_approval", True))})
             return
 
@@ -1021,6 +1056,25 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True, "skill_names": cur})
             return
 
+        if path == "/api/ui/mobile_fit":
+            from . import mobilefit as _mf
+            name = str(body.get("name") or "").strip()
+            r = _mf.fit(name)
+            if r.get("changed"):
+                try:
+                    from . import hotreload as _hr
+                    _hr.bump("mobilefit " + name)
+                except Exception:  # noqa: BLE001
+                    pass
+                try:
+                    store.audit(str(u.get("username") or ""), str(u.get("name") or ""), str(u.get("dept") or ""),
+                                "personal", str(u.get("scope") or ""), "ui", "", "mobile_fit",
+                                f"{name}: {r.get('message')}", bool(r.get("ok")))
+                except Exception:  # noqa: BLE001
+                    pass
+            self._json(r, 200 if r.get("ok") else 400)
+            return
+
         if path == "/api/page/fullscreen_off":
             from .hands import pages as pagehand
             pg = str(body.get("page") or "personal")
@@ -1447,8 +1501,24 @@ class Handler(BaseHTTPRequestHandler):
                                     kind="task", link=chat_id)
                 except Exception:  # noqa: BLE001
                     traceback.print_exc()
+            # 每轮答复结束：先尽力热更新（免重启）；只有显式登记了 sys.restart 才真重启
+            try:
+                from . import hotreload as _hr
+                _hr.refresh_if_needed()
+            except Exception:  # noqa: BLE001
+                pass
             if restart.pending():
-                ok, how = restart.trigger(delay=2.0)
+                # 公司场景最后一道闸：非管理员/未适配也不许触发重启（防绕过）
+                _u = u
+                _sc = str((_u or {}).get("scope") or "")
+                _feats = config.get("features") or {}
+                _co = bool(_feats.get("governance") or _feats.get("company_mode") or _feats.get("tickets"))
+                if _co and _sc != "all":
+                    restart.reset()
+                    store.audit(str((_u or {}).get("username") or ""), str((_u or {}).get("name") or ""), str((_u or {}).get("dept") or ""),
+                                page, _sc, "sys", "", "restart.denied", "公司场景：非管理员重启被拒", False)
+                else:
+                    ok, how = restart.trigger(delay=2.0)
                 store.audit(u.get("username", ""), u.get("name", ""), u.get("dept", ""), page,
                             u.get("scope", ""), "sys", "", "restart.scheduled",
                             f"sys.restart 触发：ok={ok} via={how}（答复完成后约2秒重启）", bool(ok))

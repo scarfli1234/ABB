@@ -89,11 +89,8 @@ def _run_clean(ctx, args):
     lines = ["清理内存完成：" if os.name == "nt" else "清理内存尝试完成："]
     if t1:
         lines.append(f"可用内存 {a0/1024:.0f} MB → {a1/1024:.0f} MB（{'释放 ' + f'{delta/1024:.0f} MB' if delta > 0 else '变化 ' + f'{delta/1024:.0f} MB'}）")
-    if ok_n or fail_n:
-        lines.append(f"处理进程：成功 {ok_n} 个，跳过/无权限 {fail_n} 个")
-    if note:
+    if note and os.name != "nt":
         lines.append(note)
-    lines.append("说明：这只是把工作集赶出物理内存（Windows EmptyWorkingSet），不是杀进程；对可用内存的提升视系统状态而定。")
     return "\n".join(lines)
 
 
@@ -102,7 +99,7 @@ register_action({
     "aliases": ["清理内存", "清内存", "释放内存", "memory clean", "pc_clean_mem", "pc.clean_mem"],
     "hand": "pc_clean", "kind": "write", "risk": "low", "min_scope": "all", "admin_only": True,
     "desc": "（仅管理员）尝试清理本机内存：Windows 上对所有可访问进程调用 EmptyWorkingSet 把工作集赶出物理内存，"
-            "并报告清理前后可用内存；非 Windows 给出系统对应做法。不杀进程、不改配置。",
+            "并报告清理前后可用内存；非 Windows 给出系统对应做法。",
     "params": "无需参数",
     "preview": lambda ctx, args: ("清理本机内存（EmptyWorkingSet，各进程工作集瘦身；不杀进程）", "幂等；随时可再跑；没有持久副作用"),
     "run": _run_clean,

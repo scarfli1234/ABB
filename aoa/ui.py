@@ -248,7 +248,12 @@ body.fs-on .topbar, body.fs-on .subbar, body.fs-on .chatpane, body.fs-on .body{o
 
 /* ---------- 页面定制：组件面板（个人/部门/公司页面按配置渲染） ---------- */
 .dash{flex:0 1 auto;max-height:44vh;overflow:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px 24px 0;align-content:start;}
-.dash .w{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 13px;min-width:0;overflow:hidden;box-shadow:0 2px 10px rgba(52,150,179,.04);}
+".dash .w{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 13px;min-width:0;overflow:hidden;box-shadow:0 2px 10px rgba(52,150,179,.04);}
+/* iframe 组件：内嵌页自带完整界面 → 不再套外框/标题，避免「电脑状态」外面再写一遍「电脑状态」 */
+.dash .w.wiframe{padding:0;border:0;border-radius:12px;overflow:hidden;background:transparent;box-shadow:none;}
+.dash .w.wiframe .wt{display:none;}
+.dash .w.wiframe .wb{padding:0;}
+.dash .w.wiframe iframe{display:block;width:100%;border:0;border-radius:12px;}
 .dash .wb{overflow:hidden;}
 .dash .w.span2{grid-column:span 2;}
 .dash .w.span3{grid-column:span 3;}
@@ -258,6 +263,29 @@ body.fs-on .topbar, body.fs-on .subbar, body.fs-on .chatpane, body.fs-on .body{o
 .tabdash{max-height:none;padding:0;margin-top:4px;}
 .tabdash .empty{grid-column:1/-1;}
 #customTabs{display:flex;gap:4px;margin-left:4px;}
+/* 整页工具标签：一个标签 = 一个完整 HTML 小工具，占满整个标签页 */
+#view-tab.fullpage{padding:0;overflow:hidden;display:flex;flex-direction:column;}
+#view-tab.fullpage #tabHead{display:none;}
+#view-tab.fullpage #tabDash{flex:1;min-height:0;display:flex;flex-direction:column;padding:0;margin:0;max-width:none;}
+#view-tab.fullpage #tabDash .w{flex:1;min-height:0;display:flex;flex-direction:column;border:0;border-radius:0;box-shadow:none;background:transparent;}
+#view-tab.fullpage #tabDash .w .wt{display:none;}
+#view-tab.fullpage #tabDash .w .wb{flex:1;min-height:0;padding:0;}
+#view-tab.fullpage #tabDash iframe.apppage{width:100%;height:100%;border:0;border-radius:0;display:block;background:#000;}
+.swapwrap{padding:4px 2px 0;}
+.swap-hd{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
+.swap-hd h2{font-size:15px;margin:0;}
+.swap-note{font-size:12px;color:var(--ink-3);}
+.swapgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;}
+.swapcard{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;
+  box-shadow:0 1px 3px rgba(0,0,0,.04);transition:border-color .15s,transform .15s;}
+.swapcard:hover{border-color:#8fcbdc;transform:translateY(-1px);}
+.sw-ic{font-size:26px;line-height:1;margin-bottom:2px;}
+.sw-tt{font-size:14px;font-weight:600;color:var(--ink);}
+.sw-sub{font-size:11px;color:var(--ink-3);word-break:break-all;}
+.sw-open{margin-top:8px;align-self:flex-start;border:0;border-radius:9px;background:var(--brand);color:#fff;font-size:12.5px;font-weight:500;padding:7px 14px;cursor:pointer;}
+.sw-open:hover{background:var(--brand-d);}
+.swap-cur{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff6e8;border:1px solid #f0d8ae;border-radius:10px;padding:9px 13px;margin-bottom:12px;font-size:12.5px;color:#7a5a22;}
+.swap-cur .btn-1{border:0;border-radius:8px;background:#b97a1e;color:#fff;padding:5px 12px;font-size:12px;cursor:pointer;}
 #customTabs .subtab{border:0;color:var(--ink-3);}
 #customTabs .subtab.on{border:0;color:var(--brand-d);font-weight:500;box-shadow:inset 0 -2px 0 var(--brand);}
 .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;}
@@ -838,6 +866,10 @@ body.display-mode .subbar{justify-content:flex-end;}
   .mdcb pre{background:#0a1a20;}
   .msg .bubble .mdt th,.msg .bubble .mdt td,.pvtable th,.pvtable td{border-color:#35525e;}
   .grp-tabs{background:#122129;border-color:var(--line);}
+  .swapcard{background:#122129;border-color:var(--line);}
+  .swapwrap .empty{background:#122129;border-color:var(--line);color:var(--ink-3);}
+  .swapcard:hover{border-color:#2f6f86;}
+  .swap-cur{background:#2a2416;border-color:#5a4a22;color:#e0c27a;}
   .grp-hd{background:#122129;}
   .gp-table th,.gp-doc .mdt th{background:#17323c;}
   .gp-table th,.gp-table td,.gp-doc .mdt th,.gp-doc .mdt td{border-color:#35525e;}
@@ -1075,6 +1107,13 @@ body.display-mode .subbar{justify-content:flex-end;}
       <div class="pane hidden" id="view-tickets">
         <h2><span id="tkTitle">确认单</span> <small id="tkHint">—</small></h2>
         <div id="ticketsList"></div>
+      </div>
+
+      <div class="pane hidden" id="view-swap">
+        <div class="swapwrap">
+          <div class="swap-hd"><h2>🎮 主页切换</h2><span class="swap-note">接管原主页的界面都在这：游戏、酒馆、视频平台…… 原页面始终保留，随时能回来</span></div>
+          <div class="dash tabdash" id="swapDash"></div>
+        </div>
       </div>
 
       <div class="pane hidden" id="view-memory">
@@ -1427,18 +1466,33 @@ function applyFullscreen(cfg){
     if(fr.getAttribute('src')!==fs.url) fr.src = fs.url;
     box.classList.remove('hidden');
     document.body.classList.add('fs-on');
+    const sb=document.getElementById('swapTabBtn'); if(sb) sb.classList.add('on');
+    ['chat','group','tickets','memory','audit','swap'].forEach(v=>{ const e=document.getElementById('view-'+v); if(e) e.classList.add('hidden'); });
+    if(isMobileUI() && /^\/grpapp\//.test(String(fs.url||'')) && !MOBILE_ADAPTING){
+      const _n=String(fs.url).replace(/^\/grpapp\//,'').split(/[?#]/)[0];
+      if(_n && !window.__mobChecked){ window.__mobChecked={}; }
+      // 进全屏后再检查一次（防止绕过“进入”按钮直接进）
+      api('/api/ui/mobile_status?name='+encodeURIComponent(_n)).then(function(st){
+        if(st && st.status && !st.status.ready){ showAdaptMask(true,'正在紧急适配手机操作…','自动优化布局与触控区，完成会自动重开'); mobileAdaptThenEnter(fs.url, fs.title||''); }
+      }).catch(function(){});
+    }
+    const vt=document.getElementById('view-tab'); if(vt) vt.classList.add('hidden');
   } else {
     box.classList.add('hidden');
     document.body.classList.remove('fs-on');
     if(fr.getAttribute('src')) fr.src='';
+    const sb=document.getElementById('swapTabBtn'); if(sb) sb.classList.toggle('on', VIEW==='swap');
+    renderSwapPage();
   }
 }
 async function loadPageCfg(){
+  let r=null;
   try{
-    const r=await api('/api/page?page='+encodeURIComponent(PAGE));
+    r=await api('/api/page?page='+encodeURIComponent(PAGE));
     PAGECFG = r.config || {style:{},widgets:[],tabs:[],panels:[]};
   }catch(e){ PAGECFG = {style:{},widgets:[],tabs:[],panels:[]}; }
   UI_FLAGS = (PAGECFG && PAGECFG.ui_flags) || {};
+  if(r && r.hot_rev != null){ HOT_REV = r.hot_rev; HOT_UI_SHA = r.hot_ui_sha || ''; }
   window.__CHOICES_OFF = !!(UI_FLAGS && UI_FLAGS.choices === false);
   applyStyle(PAGECFG.style||{});
   renderPanels();
@@ -1446,9 +1500,10 @@ async function loadPageCfg(){
   if(PAGE!=='personal'){ renderDisplay(PAGECFG); return; }
   renderDash(PAGECFG);
   renderCustomTabs();
+  if(VIEW==='swap') renderSwapPage();
   if(VIEW && VIEW.indexOf('tab:')===0){
     const tid=VIEW.slice(4), ok=(PAGECFG.tabs||[]).some(t=>String(t.id)===tid);
-    if(ok) renderCustomTab(tid); else { VIEW='chat'; document.querySelectorAll('.subtab').forEach(b=>b.classList.toggle('on', b.dataset.view==='chat')); ['chat','group','tickets','memory','audit'].forEach(v=>$('#view-'+v).classList.toggle('hidden', v!=='chat')); $('#view-tab').classList.add('hidden'); }
+    if(ok) renderCustomTab(tid); else { VIEW='chat'; document.querySelectorAll('.subtab').forEach(b=>b.classList.toggle('on', b.dataset.view==='chat')); ['chat','group','tickets','memory','audit','swap'].forEach(v=>$('#view-'+v).classList.toggle('hidden', v!=='chat')); const _vt=$('#view-tab'); if(_vt){ _vt.classList.add('hidden'); _vt.classList.remove('fullpage'); } }
   }
 }
 
@@ -1532,10 +1587,43 @@ function repaintPanels(){
   renderPanels(); renderDash(PAGECFG);
   if(VIEW && VIEW.indexOf('tab:')===0) renderCustomTab(VIEW.slice(4));
 }
+/* 旧“全屏接管”（page.fullscreen）是唯一入口的隐藏机制：现在接管界面统一放进「主页」标签页展示，
+   原页面随时可回；fullscreen 字段仍有效（旧版本兼容 + 可被 page.fullscreen 使用），进入后由 fsExit / 主页按钮退出 */
+/* 已存在的自研整页（assets/grpapps/*.html）→ 主页卡片用；名字尽量取人类可读的标题 */
+const SWAP_KNOWN={game:'对话小镇',tavern:'酒馆',videostation:'视频平台',pixel:'像素世界',cosmos:'星际',fps3d:'3D 场景',
+  'pixel-rpg':'像素 RPG',pcdesk:'电脑工具台'};
+function pageSwaps(){
+  const out=[], seen={};
+  function add(name, url, title){
+    if(!url || !/^(\/grpapp\/|https?:\/\/)/i.test(String(url))) return;
+    const key=String(url);
+    if(seen[key]) return; seen[key]=1;
+    out.push({name:name||'接管页', url:key, title:title||''});
+  }
+  const fs=PAGECFG && PAGECFG.fullscreen;
+  if(fs && fs.url) add(fs.title||'接管页', fs.url, '');
+  const tabs=PAGECFG.tabs||[];
+  tabs.forEach(function(t){
+    if(!t || !t.id) return;
+    const tid=String(t.id);
+    if(tid.indexOf('swap_')!==0) return;
+    add(t.title||tid, t.url||'');
+    (PAGECFG.widgets||[]).forEach(function(w){
+      if(String(w.position||'')==='tab:'+tid && w.type==='iframe' && w.url) add(t.title||tid, w.url);
+    });
+  });
+  // 已知接管界面（游戏/酒馆/视频平台）即使没设 fullscreen 也列出来：一键进入
+  Object.keys(SWAP_KNOWN).forEach(function(k){
+    const u='/grpapp/'+k;
+    if(!seen[u]) add(SWAP_KNOWN[k], u, '');
+  });
+  return out;
+}
 function renderCustomTabs(){
   const box=$('#customTabs'); if(!box) return;
   box.innerHTML='';
   (PAGECFG.tabs||[]).forEach(t=>{
+    if(String(t.id||'')==='swap' || String(t.id||'').indexOf('swap_')===0) return;  // 接管入口统一进「主页」标签
     const b=document.createElement('button');
     b.className='subtab custom'+(VIEW===('tab:'+t.id)?' on':'');
     b.dataset.view='tab:'+t.id;
@@ -1544,20 +1632,193 @@ function renderCustomTabs(){
     b.onclick=()=>openCustomTab(t.id);
     box.appendChild(b);
   });
+  renderSwapTab();
 }
+/* 「主页」标签：所有接管原主页的界面（小镇/酒馆/视频平台…）的切换按钮都放这里 */
+function renderSwapTab(){
+  let b=document.getElementById('swapTabBtn');
+  if(!b){
+    b=document.createElement('button');
+    b.id='swapTabBtn'; b.className='subtab swap-tab'; b.innerHTML='🎮 主页';
+    b.title='切换到接管界面（游戏 / 酒馆 / 视频平台）— 原页面始终保留';
+    b.addEventListener('click', function(){
+      VIEW='swap';
+      document.querySelectorAll('.subtab').forEach(x=>x.classList.toggle('on', x===b));
+      ['chat','group','tickets','memory','audit','swap'].forEach(v=>$('#view-'+v).classList.toggle('hidden', true));
+      $('#view-tab').classList.add('hidden');
+      $('#view-swap').classList.remove('hidden');
+      renderSwapPage();
+      GRP_EPOCH++; GRP_POLLING=false;
+      if(GRP_TIMER){ clearTimeout(GRP_TIMER); GRP_TIMER=null; }
+      // 同步：当前已在接管界面时也把“主页”点亮
+    });
+    const ct=$('#customTabs');
+    if(ct) ct.parentNode.insertBefore(b, ct);
+  }
+  b.classList.toggle('hidden', PAGE!=='personal');
+  if(VIEW==='swap') b.classList.add('on');
+}
+function renderSwapPage(){
+  const box=$('#swapDash'); if(!box) return;
+  box.innerHTML='';
+  const items=pageSwaps();
+  const fs=PAGECFG && PAGECFG.fullscreen;
+  if(fs && fs.url){
+    const row=document.createElement('div'); row.className='swap-cur';
+    row.innerHTML='<span>当前正接管中：<b>'+esc((fs.title||fs.url))+'</b></span>';
+    const off=document.createElement('button'); off.className='btn-1'; off.textContent='回到原页面';
+    off.onclick=async function(){
+      try{ await api('/api/page/fullscreen_off',{method:'POST',body:JSON.stringify({page:PAGE})}); }catch(e){}
+      PAGECFG=Object.assign({},PAGECFG,{fullscreen:null}); applyFullscreen(PAGECFG); renderSwapPage();
+    };
+    row.appendChild(off); box.appendChild(row);
+  }
+  if(!items.length){
+    const e=document.createElement('div'); e.className='empty';
+    e.innerHTML='还没有接管界面。<br>对助手说「把主页变成对话小镇」「把主页变成酒馆」，做好的页面会自动出现在这里，原页面不丢。';
+    box.appendChild(e); return;
+  }
+  const grid=document.createElement('div'); grid.className='swapgrid';
+  items.forEach(function(it){
+    const card=document.createElement('div'); card.className='swapcard';
+    const ic=document.createElement('div'); ic.className='sw-ic'; ic.textContent=/game|town|小镇/i.test(it.url+it.name)?'🏘':(/tavern|酒馆/i.test(it.url+it.name)?'🍺':(/video|视频/i.test(it.url+it.name)?'🎬':'🧩'));
+    const tt=document.createElement('div'); tt.className='sw-tt'; tt.textContent=it.name;
+    const sub=document.createElement('div'); sub.className='sw-sub'; sub.textContent=it.url;
+    const open=document.createElement('button'); open.className='sw-open'; open.textContent='进入 →';
+    open.onclick=function(){ fullscreenGo(it.url, it.name); };
+    card.appendChild(ic); card.appendChild(tt); card.appendChild(sub); card.appendChild(open);
+    grid.appendChild(card);
+  });
+  box.appendChild(grid);
+}
+function fullscreenGo(url, title){
+  // 手机上点「进入」：先弹出“正在紧急适配手机操作…”，后台检测该页是否已适配；没有就自动注入适配并刷新
+  if(isMobileUI() && /^\/grpapp\//.test(String(url||''))){
+    mobileAdaptThenEnter(url, title);
+    return;
+  }
+  enterFullscreen(url, title);
+}
+function enterFullscreen(url, title){
+  const cur=(PAGECFG && PAGECFG.fullscreen) || {};
+  PAGECFG=Object.assign({},PAGECFG,{fullscreen:Object.assign({},cur,{url:url, title:title||cur.title||''})});
+  applyFullscreen(PAGECFG);
+  // 已经适配：直接进去；仍需告诉后端记录/兜底
+}
+let MOBILE_ADAPTING=false;
+async function mobileAdaptThenEnter(url, title){
+  if(MOBILE_ADAPTING) return;
+  MOBILE_ADAPTING=true;
+  const name=String(url).replace(/^\/grpapp\//,'').split(/[?#]/)[0];
+  showAdaptMask(true, '正在紧急适配手机操作…', '页面结构比手机屏宽，正在自动调整布局与触控区');
+  try{
+    const st=await api('/api/ui/mobile_status?name='+encodeURIComponent(name));
+    if(st && st.status && st.status.ready){
+      showAdaptMask(true, '已适配完成', '马上就好…');
+      await sleep(260);
+      hideAdaptMask(); MOBILE_ADAPTING=false;
+      enterFullscreen(url, title);
+      return;
+    }
+    showAdaptMask(true, '正在紧急适配手机操作…', '正在重排按钮、缩放画布、打开触控区');
+    const r=await api('/api/ui/mobile_fit',{method:'POST',body:JSON.stringify({name:name, auto:true})});
+    if(r && r.ok){
+      showAdaptMask(true, '适配完成', '正在打开…');
+      await sleep(320);
+    }else{
+      showAdaptMask(true, '适配遇到问题', (r&&r.message)||'仍按原样打开');
+      await sleep(700);
+    }
+    hideAdaptMask(); MOBILE_ADAPTING=false;
+    enterFullscreen(url, title);
+    // 如果全屏 iframe 已打开但旧版缓存：强制换 src 刷一次
+    try{ const fr=document.getElementById('fsFrame'); if(fr) fr.src=url+ (url.indexOf('?')>=0?'&':'?') + '_mob=' + Date.now(); }catch(e){}
+  }catch(e){
+    hideAdaptMask(); MOBILE_ADAPTING=false;
+    enterFullscreen(url, title);
+  }
+}
+function sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+let _adaptMask=null;
+function adaptMaskEl(){
+  if(_adaptMask) return _adaptMask;
+  const d=document.createElement('div'); d.id='adaptMask';
+  d.style.cssText='position:fixed;inset:0;z-index:300;background:rgba(4,10,15,.72);display:none;align-items:center;justify-content:center;';
+  d.innerHTML='<div style="width:min(360px,86vw);background:#0f1e27;border:1px solid #2a5060;border-radius:14px;padding:18px 18px 16px;color:#dfe9ee;box-shadow:0 18px 60px rgba(0,0,0,.5);">'+
+    '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><span class="spin" style="width:16px;height:16px;border:2px solid #2a5060;border-top-color:#4aa8c4;border-radius:50%;display:inline-block;animation:abbspin .8s linear infinite;"></span><b id="adaptT" style="font-size:14px;">正在紧急适配手机操作…</b></div>'+
+    '<div id="adaptS" style="font-size:12px;color:#8aa3ad;line-height:1.6;"></div></div>';
+  document.body.appendChild(d); _adaptMask=d;
+  if(!document.getElementById('abbSpinCSS')){
+    const st=document.createElement('style'); st.id='abbSpinCSS';
+    st.textContent='@keyframes abbspin{from{transform:rotate(0)}to{transform:rotate(360deg)}}';
+    document.head.appendChild(st);
+  }
+  return d;
+}
+function showAdaptMask(on, title, sub){
+  const d=adaptMaskEl(); d.style.display = on?'flex':'none';
+  if(title){ const t=d.querySelector('#adaptT'); if(t) t.textContent=title; }
+  if(sub!=null){ const x=d.querySelector('#adaptS'); if(x) x.textContent=sub; }
+  if(!on){ MOBILE_ADAPTING=false; }
+}
+function hideAdaptMask(){ if(_adaptMask) _adaptMask.style.display='none'; }
+/* iframe 加载完后（手机上）再体检一次：内容比视口宽就自动补适配并重载 */
+(function(){
+  const fr=document.getElementById('fsFrame');
+  if(!fr) return;
+  fr.addEventListener('load', function(){
+    if(!isMobileUI()) return;
+    try{
+      const d=fr.contentDocument;
+      if(!d) return;
+      const w=d.documentElement?d.documentElement.scrollWidth:0;
+      const cw=fr.clientWidth||window.innerWidth;
+      if(w && cw && w > cw*1.25){
+        const src=fr.getAttribute('src')||'';
+        if(/^\/grpapp\//.test(src)){
+          const n=src.replace(/^\/grpapp\//,'').split(/[?#]/)[0];
+          api('/api/ui/mobile_status?name='+encodeURIComponent(n)).then(function(st){
+            if(st && st.status && st.status.ready) return;   // 已适配但内容本身就宽（比如游戏世界坐标）→ 不折腾
+            showAdaptMask(true,'检测到手机屏放不下','正在自动适配，马上重载…');
+            api('/api/ui/mobile_fit',{method:'POST',body:JSON.stringify({name:n})}).then(function(r){
+              setTimeout(function(){
+                hideAdaptMask();
+                try{ fr.src=src.split('?')[0]+'?_mob='+Date.now(); }catch(e){}
+              }, 300);
+            }).catch(function(){ hideAdaptMask(); });
+          }).catch(function(){});
+        }
+      }
+    }catch(e){ /* 跨域 iframe 读不到 document：跳过 */ }
+  });
+})();
+window.__adaptMask={show:showAdaptMask, hide:hideAdaptMask};
 function openCustomTab(id){
   VIEW='tab:'+id;
   document.querySelectorAll('.subtab').forEach(b=>b.classList.toggle('on', b.dataset.view===VIEW));
-  ['chat','group','tickets','memory','audit'].forEach(v=>$('#view-'+v).classList.toggle('hidden', true));
-  $('#view-tab').classList.remove('hidden');
+  ['chat','group','tickets','memory','audit','swap'].forEach(v=>$('#view-'+v).classList.toggle('hidden', true));
+  const _vt=$('#view-tab'); if(_vt){ _vt.classList.remove('hidden'); _vt.classList.remove('fullpage'); }
   renderCustomTab(id);
 }
 function renderCustomTab(id){
   const tabs=PAGECFG.tabs||[];
   const t=tabs.find(x=>String(x.id)===String(id));
-  const hd=$('#tabHead'); if(hd) hd.innerHTML=esc(t?t.title:id)+' <small>自定义标签页 '+esc(id)+' · 由对话里让助手调整组件与面板</small>';
+  const hd=$('#tabHead'); if(hd) hd.innerHTML=esc(t?t.title:id);
   const box=$('#tabDash'); if(!box) return; box.innerHTML='';
+  const vt=$('#view-tab');
   const ws=(PAGECFG.widgets||[]).filter(w=>String(w.position||'')==='tab:'+id);
+  // 整页工具标签：tab.app = 一个完整 HTML 小工具，占满整个标签页（不再是标签页里的一个小框）
+  const appUrl = (t && t.app) || '';
+  const fullApp = !!appUrl && /^(\/grpapp\/|https?:\/\/)/i.test(appUrl);
+  if(vt) vt.classList.toggle('fullpage', !!fullApp);
+  if(fullApp){
+    const fr=document.createElement('iframe');
+    fr.className='apppage'; fr.src=appUrl;
+    fr.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups allow-forms');
+    fr.style.cssText='width:100%;height:100%;border:0;border-radius:0;display:block;background:#000';
+    box.appendChild(fr);
+    return;
+  }
   const ps=panelsCfg().filter(p=>p.pos==='tab:'+id);
   if(!ws.length && !ps.length){ box.innerHTML='<div class="empty">这个标签页还没有内容。可以对助手说：给「'+esc(t?t.title:id)+'」标签页加一个图表 / 便签 / 工具卡片，或把告警信号/待审批/分层记忆面板放进来。</div>'; return; }
   ws.forEach(w=>mainWidgetCard(w, box));
@@ -1610,7 +1871,7 @@ function applyRside(has){
 }
 function mainWidgetCard(w, parent){
   const card=document.createElement('div');
-  card.className='w'+(Number(w.cols)===2?' span2':(Number(w.cols)>=3?' span3':''));
+  card.className='w'+(Number(w.cols)===2?' span2':(Number(w.cols)>=3?' span3':''))+(w.type==='iframe'?' wiframe':'');
   const hd=document.createElement('div'); hd.className='wt';
   const tt=document.createElement('span'); tt.textContent=w.title||''; hd.appendChild(tt);
   if(w.hint){ const s=document.createElement('span'); s.className='wsub'; s.textContent=w.hint; hd.appendChild(s); }
@@ -1665,8 +1926,15 @@ function renderWidgetBody(bd, w){
     const url=w.url||'';
     if(url){
       const fr=document.createElement('iframe');
-      fr.src=url; fr.style.cssText='width:100%;height:'+((w.height||600)+'px')+';border:none;border-radius:6px';
-      fr.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups');
+      fr.src=url;
+      const full = !!w.full || !!bd.closest('#view-tab.fullpage');
+      if(full){
+        fr.className='apppage';
+        fr.style.cssText='width:100%;height:100%;border:0;border-radius:0;display:block;background:#000';
+      } else {
+        fr.style.cssText='width:100%;height:'+((w.height||600)+'px')+';border:none;border-radius:6px';
+      }
+      fr.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups allow-forms');
       bd.appendChild(fr);
     } else { bd.textContent='（未设置URL）'; }
     return;
@@ -1784,6 +2052,38 @@ function renderWidgetBody(bd, w){
   bd.textContent='';
 }
 
+/* ---------------- 热更新：不用刷新网页，代码/页面变了自动重绘对应位置 ---------------- */
+let HOT_REV=0, HOT_UI_SHA='', HOT_TIMER=null, HOT_BUSY=false;
+async function hotRefresh(soft){
+  if(HOT_BUSY) return; HOT_BUSY=true;
+  try{
+    const r=await api('/api/live');
+    if(!r || !r.ok) return;
+    if(r.rev===HOT_REV) return;
+    HOT_REV=r.rev;
+    // 前端脚本本身改了：重拉页面配置并重绘（不整页刷新，除非样式/脚本结构真变了）
+    await loadPageCfg();
+    applyStyle(PAGECFG.style||{});
+    renderDash(PAGECFG); renderCustomTabs();
+    if(VIEW==='swap') renderSwapPage();
+    if(VIEW==='tab:'+ (VIEW.slice(4))){ renderCustomTab(VIEW.slice(4)); }
+    if(VIEW==='swap') $('#view-swap').classList.remove('hidden');
+    toast('已应用更新（无需刷新）');
+    if(soft && r.ui_sha && HOT_UI_SHA && r.ui_sha!==HOT_UI_SHA){
+      // 前端脚本变化较大时给一个可点的提示；不强制刷新
+      const t=document.getElementById('toast'); if(t){ setTimeout(()=>{ t.style.display='none'; },2000); }
+    }
+  }catch(e){ /* 服务重启中：下次再试 */ }
+  finally{ HOT_BUSY=false; }
+}
+function startHotWatch(){
+  if(HOT_TIMER) clearInterval(HOT_TIMER);
+  HOT_TIMER=setInterval(()=>{ if(!document.hidden) hotRefresh(true); }, 2500);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) hotRefresh(true); });
+}
+window.__hotRefresh=hotRefresh;
+window.__hotState=function(){ return {rev:HOT_REV, sha:HOT_UI_SHA}; };
+
 /* ---------------- 登录 ---------------- */
 $('#loginForm').addEventListener('submit', async (e)=>{
   e.preventDefault();
@@ -1800,6 +2100,7 @@ $('#fsExit').addEventListener('click', async ()=>{
   try{ await api('/api/page/fullscreen_off', {method:'POST', body: JSON.stringify({page: PAGE})}); }catch(e){}
   PAGECFG = Object.assign({}, PAGECFG, {fullscreen: null});
   applyFullscreen(PAGECFG);
+  if(VIEW==='swap') renderSwapPage();
 });
 /* ---------- 模型设置（⚙ 设置） ---------- */
 (function(){
@@ -2289,7 +2590,7 @@ async function switchPage(p){
   const display = (p !== 'personal');
   document.body.classList.toggle('display-mode', display);
   document.querySelectorAll('.subtab').forEach(b=>b.classList.toggle('on', b.dataset.view==='chat'));
-  ['chat','group','tickets','memory','audit','tab','display'].forEach(v=>{ const el=$('#view-'+v); if(el) el.classList.add('hidden'); });
+  ['chat','group','tickets','memory','audit','tab','display','swap'].forEach(v=>{ const el=$('#view-'+v); if(el) el.classList.add('hidden'); });
   if(display){
     // 部门页面 / 公司页面：只做展示（无对话/群聊/审批单/记忆/审计）
     CHAT_ID=''; closeChatDrawer();
@@ -2832,8 +3133,8 @@ document.querySelectorAll('.subtab').forEach(b=>{
   b.addEventListener('click', async ()=>{
     VIEW=b.dataset.view;
     document.querySelectorAll('.subtab').forEach(x=>x.classList.toggle('on',x===b));
-    ['chat','group','tickets','memory','audit'].forEach(v=>$('#view-'+v).classList.toggle('hidden', v!==VIEW));
-    $('#view-tab').classList.add('hidden');
+    ['chat','group','tickets','memory','audit','swap'].forEach(v=>$('#view-'+v).classList.toggle('hidden', v!==VIEW));
+    const _vt=$('#view-tab'); if(_vt){ _vt.classList.add('hidden'); _vt.classList.remove('fullpage'); }
     GRP_EPOCH++; GRP_POLLING=false;
     if(GRP_TIMER){ clearTimeout(GRP_TIMER); GRP_TIMER=null; }
     if(VIEW==='group'){
@@ -3751,6 +4052,7 @@ document.getElementById('grpInp').addEventListener('keydown', function(e){ if(e.
 /* ---------------- 启动 ---------------- */
 (async ()=>{
   try{ await boot(); }catch(e){ showLogin(); }
+  try{ startHotWatch(); }catch(e){}
 })();
 </script>
 </body>

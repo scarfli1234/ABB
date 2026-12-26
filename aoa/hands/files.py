@@ -3,7 +3,7 @@
 - 读动作：files.list / files.read / files.search（只读；密钥字段脱敏）
 - 写动作：files.write / files.edit / files.revert（仅管理员 scope=all；根目录为部署根（config hands.files.roots，默认项目根））
   写前先快照（guard.snapshot_file），.py 改动做语法编译 + 新进程导入校验，失败自动还原；
-  config.json 改动校验 JSON 合法性。改完代码需调 sys.restart 才生效。
+  config.json 改动校验 JSON 合法性。改完代码会自动热更新，一般不用 sys.restart。
 - 数据目录（data/snapshots/__pycache__）仍禁止读写。
 """
 import json
@@ -624,7 +624,7 @@ def _run_write(ctx, args):
     return (f"已写入 {rel}（{old_len} → {os.path.getsize(p)} 字节，{stamp}）"
             + (f"；写前快照 {sid}，可用 files.revert 回退" if existed
                else f"；新文件已记新建标记快照 {sid}（files.revert 可删除）")
-            + ("。.py 已通过语法+导入校验（含内嵌 JS 语法校验）；如需生效请调用 sys.restart（本轮答复后自动重启）。"
+            + ("。.py 已通过语法+导入校验（含内嵌 JS 语法校验）；已自动热更新，无需重启/刷新（极端情况才需 sys.restart）。"
                if rel.endswith(".py") else "。"))
 
 
@@ -712,7 +712,7 @@ def _run_edit(ctx, args):
     sid = _safe_write(p, rel, out)
     return (f"已修改 {rel}（{len(edits)} 处，{len(text)} → {len(out)} 字符）" + "；".join(notes)
             + (f"；写前快照 {sid}，可 files.revert 回退" if sid else "")
-            + ("。已通过语法+导入校验（含内嵌 JS 语法校验）；如需生效请调用 sys.restart。" if rel.endswith(".py") else "。"))
+            + ("。已通过语法+导入校验（含内嵌 JS 语法校验）；已自动热更新，无需重启/刷新。" if rel.endswith(".py") else "。"))
 
 
 def _run_revert(ctx, args):
@@ -755,7 +755,7 @@ def _run_revert(ctx, args):
     if is_new_mark:
         if os.path.exists(p):
             os.remove(p)
-        return f"{rel} 是新建文件：已按新建标记删除（恢复为写入前不存在状态）。如需生效请 sys.restart。"
+        return f"{rel} 是新建文件：已按新建标记删除（恢复为写入前不存在状态）。已自动热更新。"
     shutil.copy2(src, p)
     if os.path.splitext(p)[1].lower() == ".py":
         ok, err = _import_check()
@@ -780,7 +780,7 @@ def _run_revert(ctx, args):
             except OSError:
                 pass
             raise HandError(f"回退后内嵌前端脚本(JS)校验失败，已恢复回退前内容：{err}")
-    return f"已将 {rel} 回退到快照 {sid}（{os.path.getsize(p)} 字节）。如需生效请 sys.restart，随后读回/调用验证。"
+    return f"已将 {rel} 回退到快照 {sid}（{os.path.getsize(p)} 字节）。已自动热更新，随后读回/调用验证。"
 
 
 def _run_history(ctx, args):
@@ -811,7 +811,7 @@ def _preview_write(ctx, args):
     raw = pick_any(d, "path", "file", "文件", "路径") or ""
     p, rel = _resolve(raw) if raw else (None, raw)
     return (f"写入/修改代码文件：{rel or '(未指定)'}\n写前自动快照；.py 做语法+导入校验失败自动还原；仅管理员可用。",
-            "files.revert 回退到最近快照；改完 sys.restart 生效。")
+            "files.revert 回退到最近快照；改完自动热更新。")
 
 
 register_action({
@@ -836,21 +836,21 @@ register_action({
 register_action({
     "id": "files.write", "label": "写文件/改写代码", "aliases": ["写代码", "写文件", "新建文件", "覆盖写入", "files_write"],
     "hand": "files", "kind": "write", "risk": "high", "min_scope": "self", "admin_only": True,
-    "desc": "（仅管理员）整文件写入部署根目录下的代码或配置（如新增动作文件 aoa/hands/xxx.py、改 config.json）；写前自动快照，.py 做语法+导入校验失败自动还原；改完用 sys.restart 生效（本轮答复后重启）",
+    "desc": "（仅管理员）整文件写入部署根目录下的代码或配置（如新增动作文件 aoa/hands/xxx.py、改 config.json）；写前自动快照，.py 做语法+导入校验失败自动还原；改完自动热更新（无需重启/刷新），仅极端情况才 sys.restart",
     "params": 'how 用 JSON：{"path":"aoa/hands/xxx.py","content":"完整文件文本"}；改已有文件小改动优先用 files.edit',
     "preview": _preview_write, "run": _run_write,
 })
 register_action({
     "id": "files.edit", "label": "编辑文件（按片段替换）", "aliases": ["改代码", "修改代码", "编辑文件", "patch", "替换片段", "改文件"],
     "hand": "files", "kind": "write", "risk": "high", "min_scope": "self", "admin_only": True,
-    "desc": "（仅管理员）在部署根目录下的文件里把 old 片段替换为 new；支持单块 {old,new} 或一次批量 edits:[{old,new,replace_all}]（多块一次写完、只拍一次快照，不用多次往返）；程序容忍空白/换行差异并兼容 from/to、find/replace 等别名；写前快照，.py 语法+导入+内嵌 JS 校验失败自动还原；改完 sys.restart 生效",
+    "desc": "（仅管理员）在部署根目录下的文件里把 old 片段替换为 new；支持单块 {old,new} 或一次批量 edits:[{old,new,replace_all}]（多块一次写完、只拍一次快照，不用多次往返）；程序容忍空白/换行差异并兼容 from/to、find/replace 等别名；写前快照，.py 语法+导入+内嵌 JS 校验失败自动还原；改完自动热更新（无需重启/刷新）",
     "params": 'how 用 JSON：{"path":"aoa/hands/pages.py","old":"原文片段","new":"新片段"} 或 {"path":"...","edits":[{"old":"...","new":"..."},{"old":"...","new":"..."}]}；先 files.read 确认原文',
     "preview": _preview_write, "run": _run_edit,
 })
 register_action({
     "id": "files.revert", "label": "回退文件到快照", "aliases": ["回退代码", "还原文件", "文件回滚", "undo文件"],
     "hand": "files", "kind": "write", "risk": "medium", "min_scope": "self", "admin_only": True,
-    "desc": "（仅管理员）把文件恢复为最近一次写前快照（或指定 to=<快照id>）；新建文件按新建标记回退=删除；.py 回退后导入校验失败自动保持原样；需 sys.restart 生效",
+    "desc": "（仅管理员）把文件恢复为最近一次写前快照（或指定 to=<快照id>）；新建文件按新建标记回退=删除；.py 回退后导入校验失败自动保持原样；自动热更新",
     "params": 'how 用 JSON：{"path":"aoa/hands/pages.py"} 或 {"path":"...","to":"20261218-..."}；没有快照时会直接报错，先用 files.history 看',
     "preview": _preview_write, "run": _run_revert,
 })

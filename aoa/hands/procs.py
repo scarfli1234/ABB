@@ -65,7 +65,28 @@ def _preview_restart(ctx, args):
     return preview, rollback
 
 
+def _company_mode():
+    try:
+        feats = config.get("features") or {}
+        return bool(feats.get("governance") or feats.get("company_mode") or feats.get("tickets"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _run_restart(ctx, args):
+    # 公司场景：非管理员不许重启（程序层直拒）；管理员也要先热更新/适配校验
+    user = ctx.get("user") or {}
+    scope = str(user.get("scope") or "").strip()
+    if _company_mode():
+        if scope != "all":
+            raise HandError("公司场景下不允许重启服务（会影响所有正在使用的人）；请改为热更新。")
+        try:
+            from .. import hotreload as _hr
+            r = _hr.try_reload("procs.restart 前热更新")
+            if r.get("ok"):
+                return "公司场景：已热更新代码，未重启服务（不影响其他人）。如确需重启，请再次发起。"
+        except Exception:  # noqa: BLE001
+            pass
     unit = _restart_unit(args)
     if not config.get("hands.write_execute_enabled", False):
         return (f"【未执行】写执行开关关闭（hands.write_execute_enabled=false）。"
